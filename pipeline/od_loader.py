@@ -41,6 +41,8 @@ def read_month(path: str | Path) -> tuple[str, OD]:
         for lineno, row in enumerate(reader, start=2):
             if not row:
                 continue
+            if lineno == 2 and row in HEADERS and row != header:
+                continue  # 雙標題：英文欄位名下一行再接中文欄位名（115 年 11 月起）
             ym, code, area, _village, sex, dest, count = row
             p = roc_yyymm_to_iso(ym)
             if period is None:
