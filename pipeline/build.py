@@ -21,8 +21,13 @@ OUT = Path(__file__).parent.parent / "site" / "data" / "flows.json"
 
 def load_real() -> dict:
     """真實模式：把 raw/ 轉成與 demo.make() 相同結構。
-    各期 CSV 欄位名稱不同，接上真實檔案時在這裡寫欄位對照即可。"""
-    raise NotImplementedError("請先執行 fetch.py 並在此實作欄位對照（見 README）")
+
+    已完成：國內遷徙 OD（od_loader.py，raw/od/*.csv）。
+    待完成：遷入遷出總量（2023 年以前）、人口基準、外來人口居留、信令人口。
+    全部完成前，網站繼續使用示意資料，不混用真實與示意數字。"""
+    raise NotImplementedError(
+        "OD 已可用 od_loader.py 讀取；其餘資料層尚未接上，請先用 --demo（見 SA 文件「真實資料接入規格」）"
+    )
 
 
 def apply_rules(d: dict) -> dict:
