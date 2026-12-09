@@ -1,0 +1,81 @@
+name: Fetch county migration OD
+
+on:
+  schedule:
+    - cron: "17 2 15 * *"   # 每月 15 日 02:17 UTC（台北 10:17）；官方約次月 10 日發布
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "fetch＝下載並開 PR；discover＝只列出找到的下載網址"
+        type: choice
+        options: [fetch, discover]
+        default: fetch
+      start:
+        description: "起始民國年月（如 11208）；留空＝最近 3 個月"
+        required: false
+      end:
+        description: "結束民國年月（如 11510）；留空＝同起始"
+        required: false
+      overwrite:
+        description: "重抓已存在的期別（官方修正舊資料時使用）"
+        type: boolean
+        default: false
+      max_periods:
+        description: "單次最多處理幾期"
+        default: "12"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: fetch-od
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Discover download URLs
+        if: ${{ inputs.mode == 'discover' }}
+        run: python pipeline/fetch_od.py --mode discover
+
+      - name: Fetch, validate and aggregate
+        if: ${{ inputs.mode != 'discover' }}
+        env:
+          START: ${{ inputs.start }}
+          END: ${{ inputs.end }}
+          OVERWRITE: ${{ inputs.overwrite }}
+          MAX_PERIODS: ${{ inputs.max_periods || '12' }}
+        run: |
+          args=(--max-periods "$MAX_PERIODS" --summary /tmp/summary.md)
+          if [ -n "$START" ]; then args+=(--start "$START"); fi
+          if [ -n "$END" ]; then args+=(--end "$END"); fi
+          if [ "$OVERWRITE" = "true" ]; then args+=(--overwrite); fi
+          python pipeline/fetch_od.py "${args[@]}"
+
+      - name: Open pull request with new periods
+        if: ${{ inputs.mode != 'discover' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -z "$(git status --porcelain data/od)" ]; then
+            echo "沒有新的期別，不開 PR"; exit 0
+          fi
+          branch="data/od-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add data/od
+          periods=$(git diff --cached --name-only data/od | xargs -n1 basename | sed 's/\.json$//' | paste -sd, -)
+          git commit -m "Add county migration OD: ${periods}"
+          git push -u origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "資料更新：縣市間遷徙 OD ${periods}" \
+            --body-file /tmp/summary.md

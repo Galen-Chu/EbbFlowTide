@@ -14,6 +14,8 @@ pipeline/
   fetch.py     真實資料擷取（戶政司 ODRP011 API、縣市間遷徙 CSV）
   codes.py     縣市代碼對照（戶政 11 碼區域別代碼前 5 碼＝地圖 COUNTYCODE）
   od_loader.py 縣市間遷徙 OD 載入與驗證
+  fetch_od.py  每月擷取與補撈（GitHub Actions 呼叫）
+data/od/       各期縣市 OD（YYYY-MM.json，含下載網址與 SHA-256）
   demo.py      示意資料產生器（重力模型，非官方統計）
   build.py     套用規則 → site/data/flows.json
 tests/         pytest（python -m pytest）
@@ -44,6 +46,24 @@ python od_loader.py raw/od/*.csv     # 印出各月跨縣市遷徙總數與各�
 
 **其餘資料層（未完成）**：遷入遷出總量（2023 年以前）、人口基準、外來人口居留、信令人口。
 全部接上前，網站維持示意資料，不混用。`raw/` 不進版控。
+
+## 每月更新與補撈
+
+`.github/workflows/fetch-od.yml` 每月 15 日自動抓最近 3 個月中缺少的期別，驗證後開 PR。
+也可以在 **Actions → Fetch county migration OD → Run workflow** 手動執行：
+
+| 欄位 | 用途 |
+| --- | --- |
+| mode | `discover` 只列出找到的下載網址（第一次先跑這個）；`fetch` 下載並開 PR |
+| start / end | 補撈範圍，民國年月，例如 `11208` 到 `11510` |
+| overwrite | 官方修正舊資料時，重抓已存在的期別 |
+| max_periods | 單次最多處理幾期（預設 12） |
+
+找不到網址的期別視為尚未發布；任何一期驗證失敗，整批都不寫入。
+若自動找網址失敗，可在 `pipeline/sources/od_urls.json` 手動填 `{"11505": "下載網址"}`。
+
+第一次使用前，請到 **Settings → Actions → General → Workflow permissions** 勾選
+「Allow GitHub Actions to create and approve pull requests」，排程才能自動開 PR。
 
 ## 部署
 
