@@ -41,6 +41,19 @@ def test_direction_origin_is_village_dest_is_column(tmp_path):
     assert net(od) == {"A": -4, "F": 4}
 
 
+def test_accepts_english_header(tmp_path):
+    # 115 年 11 月起欄位改為英文名稱
+    p = tmp_path / "en.csv"
+    p.write_text(
+        "statistic_yyymm,district_code,site_id,village,sex,move_in_place,population\n"
+        "11511,63000010001,臺北市松山區,某里,男,新北市,4\n"
+        "11511,63000010001,臺北市松山區,某里,女,新北市,1\n",
+        encoding="utf-8",
+    )
+    period, od = read_month(p)
+    assert period == "2026-11" and od["A"]["F"] == 5
+
+
 def test_rejects_wrong_header(tmp_path):
     p = tmp_path / "bad.csv"
     p.write_text("a,b,c\n1,2,3\n", encoding="utf-8")
