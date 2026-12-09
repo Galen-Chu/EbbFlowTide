@@ -12,8 +12,11 @@ pipeline/
   config.py    隱私規則與資料來源（改規則只改這裡）
   privacy.py   小格抑制、粒度上限、防相減推回
   fetch.py     真實資料擷取（戶政司 ODRP011 API、縣市間遷徙 CSV）
+  codes.py     縣市代碼對照（戶政 11 碼區域別代碼前 5 碼＝地圖 COUNTYCODE）
+  od_loader.py 縣市間遷徙 OD 載入與驗證
   demo.py      示意資料產生器（重力模型，非官方統計）
   build.py     套用規則 → site/data/flows.json
+tests/         pytest（python -m pytest）
 site/
   index.html   前端（D3 + TopoJSON，無後端）
   data/        flows.json、counties.json（taiwan-atlas 縣市界）
@@ -29,14 +32,20 @@ cd ../site && python -m http.server    # 開 http://localhost:8000
 
 ## 換成真實資料
 
-1. `python fetch.py inout 11409` 抓戶政司村里遷入遷出（民國年月）。
-2. 到 data.gov.tw 資料集 168209 下載縣市間遷徙 CSV，`python fetch.py od <檔案>`。
-3. 在 `build.py` 的 `load_real()` 寫欄位對照，輸出與 `demo.make()` 相同的結構。
-4. `python build.py`，前端不用改。
+**國內遷徙 OD（已可用）**：到 data.gov.tw 資料集 168209 下載各月 CSV，放到 `pipeline/raw/od/`，然後：
+
+```bash
+cd pipeline
+python od_loader.py raw/od/*.csv     # 印出各月跨縣市遷徙總數與各縣市淨遷徙
+```
+
+資料方向：每列的村里是**遷出地**，「遷入地」欄是**遷入縣市**；同縣市內遷徙不在此資料。
+任何欄位、期別、代碼不符都會直接報錯，不會產出部分結果。
+
+**其餘資料層（未完成）**：遷入遷出總量（2023 年以前）、人口基準、外來人口居留、信令人口。
+全部接上前，網站維持示意資料，不混用。`raw/` 不進版控。
 
 ## 部署
 
 `main` 分支有更新時，`.github/workflows/pages.yml` 會重建資料並部署 `site/` 到 GitHub Pages。
 第一次使用前，請到 repo 的 **Settings → Pages**，把 Source 設為 **GitHub Actions**。
-
-注意：`load_real()` 目前是空的。真實 CSV 的欄位名稱每一期不一樣，要拿到檔案後才能對照。
