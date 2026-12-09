@@ -5,6 +5,7 @@
   - 「區域別代碼／村里名稱」＝遷出地（起點）
   - 「遷入地」＝遷入縣市（終點）
   - 同縣市內遷徙不在此資料（起點＝終點的格子全為 0）
+已知格式差異：112 年 8 月檔案中金門、連江代碼少了開頭的 0（10 碼），由 codes.normalize_area_code 補回。
 
 用法：
     python od_loader.py raw/od/*.csv    # 印出各月摘要與淨遷徙
@@ -37,7 +38,7 @@ def read_month(path: str | Path) -> tuple[str, OD]:
         for lineno, row in enumerate(reader, start=2):
             if not row:
                 continue
-            ym, code, _area, _village, sex, dest, count = row
+            ym, code, area, _village, sex, dest, count = row
             p = roc_yyymm_to_iso(ym)
             if period is None:
                 period = p
@@ -50,6 +51,8 @@ def read_month(path: str | Path) -> tuple[str, OD]:
             if n < 0:
                 raise ValueError(f"{path}:{lineno}: 人數為負 {n}")
             o, d = county_from_area_code(code), county_from_name(dest)
+            if county_from_name(area[:3]) != o:
+                raise ValueError(f"{path}:{lineno}: 代碼 {code} 與區域別 {area} 的縣市不一致")
             od[o][d] += n
     if period is None:
         raise ValueError(f"{path}: 沒有資料")

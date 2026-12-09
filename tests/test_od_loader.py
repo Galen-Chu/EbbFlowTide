@@ -56,9 +56,26 @@ def test_rejects_intra_county_moves(tmp_path):
 
 def test_rejects_mixed_periods_and_unknown_county(tmp_path):
     with pytest.raises(ValueError, match="兩個期別"):
-        read_month(write(tmp_path, ["11505,63000010001,a,b,男,新北市,1", "11506,63000010001,a,b,女,新北市,1"]))
+        read_month(write(tmp_path, ["11505,63000010001,臺北市松山區,b,男,新北市,1", "11506,63000010001,臺北市松山區,b,女,新北市,1"]))
     with pytest.raises(ValueError, match="未知的縣市名稱"):
-        read_month(write(tmp_path, ["11505,63000010001,a,b,男,火星市,1", "11505,63000010001,a,b,女,新北市,1"]))
+        read_month(write(tmp_path, ["11505,63000010001,臺北市松山區,b,男,火星市,1", "11505,63000010001,臺北市松山區,b,女,新北市,1"]))
+
+
+def test_restores_dropped_leading_zero(tmp_path):
+    # 112 年 8 月檔案：金門 09020… 被存成 9020…
+    assert county_from_area_code("9020010001") == "W"
+    assert county_from_area_code("9007040002") == "Z"
+    rows = ["11208,9020010001,金門縣金城鎮,東門里,男,臺北市,2", "11208,9020010001,金門縣金城鎮,東門里,女,臺北市,1"]
+    period, od = read_month(write(tmp_path, rows))
+    assert period == "2023-08" and od["W"]["A"] == 3
+    with pytest.raises(ValueError):
+        county_from_area_code("650000100")  # 其他長度仍然報錯
+
+
+def test_rejects_code_name_mismatch(tmp_path):
+    rows = ["11505,63000010001,新北市板橋區,留侯里,男,桃園市,1", "11505,63000010001,新北市板橋區,留侯里,女,桃園市,1"]
+    with pytest.raises(ValueError, match="不一致"):
+        read_month(write(tmp_path, rows))
 
 
 def test_by_year_counts_months():

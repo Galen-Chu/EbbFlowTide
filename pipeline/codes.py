@@ -28,9 +28,21 @@ def normalize_name(name: str) -> str:
     return name.strip().replace("台", "臺")
 
 
+def normalize_area_code(area_code: str) -> str:
+    """補回被去掉的開頭 0。
+
+    112 年 8 月等較早的檔案中，金門（09020）、連江（09007）的代碼少了開頭的 0，
+    變成 10 碼。只處理「10 碼且以 9 開頭」這一種已知情況，其他長度一律交給呼叫端報錯。
+    """
+    code = area_code.strip()
+    if len(code) == 10 and code.isdigit() and code.startswith("9"):
+        return "0" + code
+    return code
+
+
 def county_from_area_code(area_code: str) -> str:
     """11 碼區域別代碼 → COUNTYID。不認得就拋出例外，不猜。"""
-    code = area_code.strip()
+    code = normalize_area_code(area_code)
     if len(code) != 11 or not code.isdigit():
         raise ValueError(f"區域別代碼格式不符（應為 11 碼數字）：{area_code!r}")
     try:
