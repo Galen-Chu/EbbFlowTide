@@ -60,6 +60,7 @@ python od_loader.py raw/od/*.csv     # 印出各月跨縣市遷徙總數與各�
 | max_periods | 單次最多處理幾期（預設 12） |
 
 找不到網址的期別視為尚未發布；任何一期驗證失敗，整批都不寫入。
+一次只排一批：GitHub 對同一組工作只保留最新一個排隊中的執行，連續排多批時較早排隊的會被取消。
 若自動找網址失敗，可在 `pipeline/sources/od_urls.json` 手動填 `{"11505": "下載網址"}`。
 
 第一次使用前，請到 **Settings → Actions → General → Workflow permissions** 勾選

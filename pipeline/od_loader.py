@@ -20,6 +20,9 @@ from pathlib import Path
 from codes import NAME_OF, county_from_area_code, county_from_name, roc_yyymm_to_iso
 
 HEADER = ["統計年月", "區域別代碼", "區域別", "村里名稱", "性別", "遷入地", "人數"]
+# 115 年 11 月起改用英文欄位名稱，順序與意義不變
+HEADER_EN = ["statistic_yyymm", "district_code", "site_id", "village", "sex", "move_in_place", "population"]
+HEADERS = (HEADER, HEADER_EN)
 SEXES = {"男", "女"}
 
 OD = dict[str, dict[str, int]]
@@ -33,8 +36,8 @@ def read_month(path: str | Path) -> tuple[str, OD]:
     with open(path, encoding="utf-8-sig", newline="") as fh:
         reader = csv.reader(fh)
         header = next(reader, None)
-        if header != HEADER:
-            raise ValueError(f"{path}: 欄位與預期不同\n  預期 {HEADER}\n  實際 {header}")
+        if header not in HEADERS:
+            raise ValueError(f"{path}: 欄位與預期不同\n  預期 {HEADER} 或 {HEADER_EN}\n  實際 {header}")
         for lineno, row in enumerate(reader, start=2):
             if not row:
                 continue
@@ -45,7 +48,7 @@ def read_month(path: str | Path) -> tuple[str, OD]:
             elif p != period:
                 raise ValueError(f"{path}:{lineno}: 同一檔案出現兩個期別 {period} 與 {p}")
             if sex not in SEXES:
-                raise ValueError(f"{path}:{lineno}: 未知性別 {sex!r}")
+                raise ValueError(f"{path}:{lineno}: 未知性別 {sex!r}（整列：{row}）")
             sexes_seen.add(sex)
             n = int(count)
             if n < 0:
