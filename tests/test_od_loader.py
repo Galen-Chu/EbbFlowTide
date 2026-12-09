@@ -54,6 +54,32 @@ def test_accepts_english_header(tmp_path):
     assert period == "2026-11" and od["A"]["F"] == 5
 
 
+def test_accepts_two_header_rows(tmp_path):
+    # 115 年 11 月檔案：第一行英文欄位名，第二行中文欄位名
+    p = tmp_path / "en2.csv"
+    p.write_text(
+        "﻿statistic_yyymm,district_code,site_id,village,sex,move_in_place,population\n"
+        "統計年月,區域別代碼,區域別,村里名稱,性別,遷入地,人數\n"
+        "11511,63000010001,臺北市松山區,某里,男,新北市,4\n"
+        "11511,63000010001,臺北市松山區,某里,女,新北市,1\n",
+        encoding="utf-8",
+    )
+    period, od = read_month(p)
+    assert period == "2026-11" and od["A"]["F"] == 5
+
+
+def test_header_row_later_in_file_is_still_an_error(tmp_path):
+    p = tmp_path / "bad2.csv"
+    p.write_text(
+        "statistic_yyymm,district_code,site_id,village,sex,move_in_place,population\n"
+        "11511,63000010001,臺北市松山區,某里,男,新北市,4\n"
+        "統計年月,區域別代碼,區域別,村里名稱,性別,遷入地,人數\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError):
+        read_month(p)
+
+
 def test_rejects_wrong_header(tmp_path):
     p = tmp_path / "bad.csv"
     p.write_text("a,b,c\n1,2,3\n", encoding="utf-8")
