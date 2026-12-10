@@ -35,7 +35,7 @@ def test_aggregate_merges_sex_and_strips_bom():
 
 
 def test_aggregate_accepts_chinese_field_names():
-    # 112 年 8 月：兩個資料集都改用中文欄位名稱
+    # 113 年 8 月（2024-08）：兩個資料集都改用中文欄位名稱
     cn = {"statistic_yyymm": "統計年月", "district_code": "區域別代碼", "site_id": "區域別", "village": "村里名稱",
           "in_total_m": "遷入人數_合計_男", "in_total_f": "遷入人數_合計_女",
           "out_total_m": "遷出人數_合計_男", "out_total_f": "遷出人數_合計_女",

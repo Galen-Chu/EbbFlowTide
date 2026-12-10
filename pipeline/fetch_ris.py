@@ -52,7 +52,7 @@ DATASETS = {
 
 
 def clean(row: dict, dataset: str) -> dict:
-    """統一欄位名稱：去掉 BOM（107 年 1 月）與空白，中文欄位名稱（112 年 8 月）換成英文。"""
+    """統一欄位名稱：去掉 BOM（107 年 1 月）與空白，中文欄位名稱（113 年 8 月）換成英文。"""
     names = CN_TO_EN.get(dataset, {})
     out = {}
     for k, v in row.items():
