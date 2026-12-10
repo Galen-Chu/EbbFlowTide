@@ -1,0 +1,98 @@
+{
+ "period": "2025-09",
+ "dataset": "ODRP014",
+ "source": "https://data.gov.tw/dataset/77132",
+ "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP014/11409",
+ "records": 7749,
+ "fetched_at": "2026-12-10T05:35:03Z",
+ "counties": {
+  "A": {
+   "household_no": 1081315,
+   "people_total": 2442991
+  },
+  "F": {
+   "household_no": 1783633,
+   "people_total": 4046037
+  },
+  "C": {
+   "household_no": 168215,
+   "people_total": 360429
+  },
+  "H": {
+   "household_no": 987676,
+   "people_total": 2352683
+  },
+  "O": {
+   "household_no": 189121,
+   "people_total": 455275
+  },
+  "J": {
+   "household_no": 241261,
+   "people_total": 597193
+  },
+  "K": {
+   "household_no": 212452,
+   "people_total": 532053
+  },
+  "B": {
+   "household_no": 1164690,
+   "people_total": 2867537
+  },
+  "N": {
+   "household_no": 444203,
+   "people_total": 1213351
+  },
+  "M": {
+   "household_no": 189577,
+   "people_total": 468657
+  },
+  "P": {
+   "household_no": 262558,
+   "people_total": 652874
+  },
+  "I": {
+   "household_no": 108747,
+   "people_total": 260749
+  },
+  "Q": {
+   "household_no": 195518,
+   "people_total": 474796
+  },
+  "D": {
+   "household_no": 775436,
+   "people_total": 1854682
+  },
+  "E": {
+   "household_no": 1209003,
+   "people_total": 2721500
+  },
+  "T": {
+   "household_no": 313486,
+   "people_total": 783931
+  },
+  "G": {
+   "household_no": 193503,
+   "people_total": 449999
+  },
+  "U": {
+   "household_no": 133445,
+   "people_total": 313433
+  },
+  "V": {
+   "household_no": 87827,
+   "people_total": 208769
+  },
+  "X": {
+   "household_no": 44907,
+   "people_total": 106768
+  },
+  "W": {
+   "household_no": 46774,
+   "people_total": 139689
+  },
+  "Z": {
+   "household_no": 4039,
+   "people_total": 13635
+  }
+ }
+}
