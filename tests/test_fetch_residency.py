@@ -182,3 +182,62 @@ def test_erratum_keeps_official_values_and_records_issue():
 def test_erratum_must_be_removed_when_data_is_fixed():
     with pytest.raises(fr.ResidencyError):
         fr.parse(make_doc(["11104"]), errata={"11104": {"county": "U", "note": "已修正"}})
+
+
+import fetch_nationality as fn  # noqa: E402
+
+NATS = ["美國", "日本", "印尼", "菲律賓", "泰國", "越南", "馬來西亞", "印度", "韓國", "挪威", "無國籍", "其他"]
+OCCS = ["公務人員", "教師", "移工", "就學", "未滿十五歲者"]
+
+
+def make_nat_doc(years: list[str], seed: int = 3) -> dict:
+    rnd = random.Random(seed)
+    rows, cells = [], {}
+    for y in years:
+        for sex in ["性別總計", "男", "女"]:
+            for occ in ["職業別總計"] + OCCS:
+                rows.append([f"{int(y)}年", f"{sex}/{occ}"])
+        for n in NATS:
+            for occ in OCCS:
+                m = rnd.randint(0, 20) if n in ("挪威", "無國籍") else rnd.randint(50, 50000)
+                f = rnd.randint(0, 20) if n in ("挪威", "無國籍") else rnd.randint(50, 50000)
+                cells[(y, "男", occ, n)], cells[(y, "女", occ, n)] = m, f
+    def val(y, sex, occ, n):
+        sexes = ["男", "女"] if sex == "性別總計" else [sex]
+        occs = OCCS if occ == "職業別總計" else [occ]
+        ns = NATS if n == "總計" else [n]
+        return sum(cells[(y, s, o, x)] for s in sexes for o in occs for x in ns)
+    cols = [["總計", "", ""]] + [[n, "", ""] for n in NATS]
+    data = []
+    for c in cols:
+        data.append([val(r[0][:-1].zfill(3), *r[1].split("/"), c[0]) for r in rows])
+    return {"col": cols, "row": rows, "orgdata": data}
+
+
+def test_nationality_parse_and_validate():
+    recs = fn.parse(make_nat_doc(["113", "114"]))
+    assert sorted(recs) == ["113", "114"]
+    r = recs["114"]
+    assert sum(r["by_nationality"].values()) == r["total"] == sum(r["by_occupation"].values())
+    bad = make_nat_doc(["114"])
+    bad["orgdata"][3][0] += 1  # 某國籍總數多 1，與總計對不上
+    with pytest.raises(fn.NationalityError):
+        fn.parse(bad)
+
+
+def test_nationality_run_writes_years(tmp_path):
+    doc = make_nat_doc(["113", "114"])
+    assert fn.run("113", "115", tmp_path, get=lambda u: doc) == ["2024", "2025"]  # 115 年尚未發布
+    assert fn.run("113", "114", tmp_path, get=lambda u: doc) == []
+
+
+def test_nationality_view_national_only_and_latest_year(tmp_path):
+    fn.run("113", "114", tmp_path, get=lambda u: make_nat_doc(["113", "114"]))
+    nat = residency_real._read_dir(tmp_path)
+    view = residency_real.nationality_view(nat, ["2023", "2024", "2025", "2026"])
+    assert "2023" not in view  # 沒有不晚於該年的資料
+    assert view["2026"]["year"] == 2025  # 當年度用最新一年
+    v = view["2025"]
+    names = [k for k, _ in v["top"]]
+    assert names[-1] == "其他" and "挪威" not in names[:-1] and "無國籍" not in names[:-1]
+    assert sum(n for _, n in v["top"] if n) <= v["total"]

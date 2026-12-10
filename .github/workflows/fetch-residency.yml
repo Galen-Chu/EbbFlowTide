@@ -1,4 +1,5 @@
 name: Fetch foreign residents
+# 同時更新全國依國籍統計（年資料，data/nationality/）。
 
 # 外來人口在臺居留人數（內政部統計查詢網）。每月 15 日抓最近 6 個月中缺少的期別，
 # 驗證後寫入 data/residency/ 並開 PR；也可手動補撈。官方約落後 2 到 3 個月。
@@ -12,6 +13,12 @@ on:
         required: false
       end:
         description: "結束民國年月；留空＝同起始"
+        required: false
+      nat_start:
+        description: "國籍統計起始民國年（最早 85）；留空＝最近 2 年"
+        required: false
+      nat_end:
+        description: "國籍統計結束民國年；留空＝去年"
         required: false
       overwrite:
         description: "重抓已存在的期別"
@@ -46,22 +53,33 @@ jobs:
           if [ -n "$END" ]; then args+=(--end "$END"); fi
           if [ "$OVERWRITE" = "true" ]; then args+=(--overwrite); fi
           python pipeline/fetch_residency.py "${args[@]}"
+      - name: Fetch nationality (national, yearly)
+        env:
+          NAT_START: ${{ inputs.nat_start }}
+          NAT_END: ${{ inputs.nat_end }}
+          OVERWRITE: ${{ inputs.overwrite }}
+        run: |
+          args=(--summary /tmp/summary.md)
+          if [ -n "$NAT_START" ]; then args+=(--start "$NAT_START"); fi
+          if [ -n "$NAT_END" ]; then args+=(--end "$NAT_END"); fi
+          if [ "$OVERWRITE" = "true" ]; then args+=(--overwrite); fi
+          python pipeline/fetch_nationality.py "${args[@]}"
       - name: Open pull request with new periods
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir -p data/residency
-          if [ -z "$(git status --porcelain data/residency)" ]; then
+          mkdir -p data/residency data/nationality
+          if [ -z "$(git status --porcelain data/residency data/nationality)" ]; then
             echo "沒有新的期別，不開 PR"; exit 0
           fi
           branch="data/residency-${GITHUB_RUN_ID}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
-          git add data/residency
+          git add data/residency data/nationality
           n=$(git diff --cached --name-only | wc -l)
-          git commit -m "Add foreign resident data (${n} periods)"
+          git commit -m "Add foreign resident and nationality data (${n} files)"
           git push -u origin "$branch"
           gh pr create --base main --head "$branch" \
-            --title "資料更新：外來人口居留（${n} 個期別檔）" \
+            --title "資料更新：外來人口居留與國籍（${n} 個檔案）" \
             --body-file /tmp/summary.md
