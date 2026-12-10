@@ -18,7 +18,7 @@ Python 資料管線每月從政府開放資料更新，網站是純靜態頁面�
 | 國內遷徙：各縣市遷入、遷出 | **真實**：內政部戶政司「現住人口遷入、遷出登記統計」（ODRP011） | 2018-01 至 2026-11，按年加總 | 每月 15 日自動抓取，經 PR 審核 |
 | 國內遷徙：縣市間流向 | **真實**：內政部戶政司「各直轄市、縣(市)間遷徙人口數按性別分」 | 2023-08 至 2026-11；2024 年起為完整年度 | 每月 15 日自動抓取，經 PR 審核 |
 | 人口基準 | **真實**：內政部戶政司「村里戶數、單一年齡人口」（ODRP014） | 2018-01 至 2026-11，取年平均 | 每月 15 日自動抓取，經 PR 審核 |
-| 移民居留 | 示意（重力模型產生，非官方統計） | — | 尚未接上 |
+| 移民居留 | **真實**：內政部移民署「外來人口在臺居留人數─按區域別、性別分」（經內政部統計查詢網） | 2018 年起，每年取年底存量；當年度為最新月份 | 每月 15 日自動抓取，經 PR 審核 |
 | 日夜潮汐 | 示意（重力模型產生，非官方統計） | — | 尚未接上 |
 | 歷史篇：原住民族的遷徙 | 規劃中 | — | — |
 
@@ -52,11 +52,15 @@ pipeline/
   ris_fields.py      API 欄位中文名 → 英文名對照（部分期別回傳中文欄位名）
   fetch_ris.py       遷入遷出、人口統計擷取與縣市加總
   crosscheck.py      遷入遷出表與縣市間流向逐月比對
+  moi_stat.py        內政部統計查詢網擷取與探查
+  fetch_residency.py 外來人口居留擷取、改制前縣市對照與總數驗證
+  residency_real.py  data/residency、data/pop → 網站移民居留層（年底存量、每千人、二維抑制）
   demo.py            示意資料產生器（尚未接上真實資料的圖層使用）
   build.py           組合各圖層 → site/data/flows.json
 data/od/             各期縣市 OD（YYYY-MM.json，含下載網址與 SHA-256）
 data/inout/          各期各縣市遷入遷出分項（ODRP011 縣市加總）
 data/pop/            各期各縣市戶數與人口（ODRP014 縣市加總）
+data/residency/      各期各縣市外來人口居留（月底存量，含身分別與未詳）
 tests/               pytest
 site/
   index.html         前端（D3 + TopoJSON）
@@ -119,6 +123,10 @@ cd ../site && python -m http.server  # 開 http://localhost:8000
 選 `dataset`（`ODRP011` 或 `ODRP014`）、`start` / `end`（民國年月，資料自 `10701` 起）與 `max_periods`。
 每期約 4 頁、7,800 個村里，補撈 107 期約需 40 分鐘；兩個資料集請分開、依序執行。
 
+外來人口居留由 `.github/workflows/fetch-residency.yml` 每月 15 日抓最近 6 個月中缺少的期別（官方約落後 2 到 3 個月），
+手動補撈用 **Actions → Fetch foreign residents → Run workflow**，資料自 `10101` 起，一次查詢一個民國年。
+101 到 103 年「桃園縣(103年改制前)」與「桃園市」兩欄數字相同，程式以現行縣市欄為準，總數驗證會擋下重複計算。
+
 需要的 repo 設定：**Settings → Actions → General → Workflow permissions** 勾選
 「Allow GitHub Actions to create and approve pull requests」；**Settings → General** 開啟
 「Automatically delete head branches」。
@@ -145,7 +153,9 @@ cd ../site && python -m http.server  # 開 http://localhost:8000
 
 **第二階段：移民居留**
 
-- [ ] 外來人口居留接上真實資料（縣市層級）
+- [x] 外來人口居留接上真實資料（縣市層級；2012 年起入庫，網站顯示 2018 年起），每月排程
+- [x] 縣市 × 身分別二維次級抑制（縣市總數與全國身分別人數都公開）
+- [ ] 依國籍的全國統計（移民署外僑居留統計表），只給全國總量
 - [ ] 敘事文字請移民或新住民團體審閱
 
 **第三階段：日夜潮汐**
