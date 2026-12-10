@@ -22,4 +22,4 @@ jobs:
         with:
           python-version: "3.12"
       - name: Probe
-        run: python pipeline/probe_tide.py 160179 160180 160178 162908 162909
+        run: python pipeline/probe_tide.py
