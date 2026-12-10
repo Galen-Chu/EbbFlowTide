@@ -72,6 +72,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
+          # 第一次只抓其中一個資料集時，另一個資料夾還不存在
+          mkdir -p data/inout data/pop
           git add data/inout data/pop
           n=$(git diff --cached --name-only | wc -l)
           git commit -m "Add in/out migration and population data (${n} files)"
