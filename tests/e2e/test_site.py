@@ -1,0 +1,137 @@
+"""網站端對端測試：在真的瀏覽器裡載入 site/，檢查三個模式、時間軸與可及性。
+
+需要 playwright（pip install playwright && playwright install chromium）。
+沒有安裝時整個檔案跳過，所以一般的 pytest 不受影響。
+
+環境變數：
+  LOCAL_LIBS  若連不到 cdnjs，指向含 d3/dist/d3.min.js、topojson/dist/topojson.min.js
+              的 node_modules 資料夾，改由本機提供
+  AXE_PATH    axe-core 的 axe.min.js 路徑；有設定才做可及性檢查
+"""
+from __future__ import annotations
+
+import functools
+import http.server
+import json
+import os
+import socketserver
+import threading
+from pathlib import Path
+
+import pytest
+
+playwright = pytest.importorskip("playwright.sync_api")
+
+SITE = Path(__file__).resolve().parents[2] / "site"
+
+
+@pytest.fixture(scope="module")
+def base_url():
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+    handler = functools.partial(Quiet, directory=str(SITE))
+    with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
+        t = threading.Thread(target=httpd.serve_forever, daemon=True)
+        t.start()
+        yield f"http://127.0.0.1:{httpd.server_address[1]}/index.html"
+        httpd.shutdown()
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with playwright.sync_playwright() as p:
+        b = p.chromium.launch()
+        yield b
+        b.close()
+
+
+@pytest.fixture
+def page(browser, base_url):
+    pg = browser.new_page(viewport={"width": 1280, "height": 900})
+    errors: list[str] = []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    pg.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    libs = os.environ.get("LOCAL_LIBS")
+    if libs:
+        pg.route("**/d3.min.js", lambda r: r.fulfill(path=f"{libs}/d3/dist/d3.min.js"))
+        pg.route("**/topojson.min.js", lambda r: r.fulfill(path=f"{libs}/topojson/dist/topojson.min.js"))
+        pg.route("**/fonts.googleapis.com/**", lambda r: r.fulfill(body="", content_type="text/css"))
+    pg.goto(base_url)
+    pg.wait_for_selector("path.county", timeout=15000)
+    pg.errors = errors
+    yield pg
+    pg.close()
+
+
+def flows() -> dict:
+    return json.loads((SITE / "data" / "flows.json").read_text(encoding="utf-8"))
+
+
+def set_year(pg, year: int) -> None:
+    pg.evaluate("""y=>{const r=document.getElementById('slider');r.value=y;
+                      r.dispatchEvent(new Event('input'))}""", year)
+
+
+def test_loads_without_errors(page):
+    assert page.locator("path.county").count() == 22
+    assert page.is_hidden("#load") or page.locator("#load").inner_text() == ""
+    assert page.errors == []
+
+
+def test_each_mode_shows_source(page):
+    for tab in ["t-migration", "t-immigration", "t-tide"]:
+        page.click(f"#{tab}")
+        assert page.get_attribute(f"#{tab}", "aria-selected") == "true"
+        assert page.inner_text("#src").strip(), f"{tab} 沒有來源標示"
+    assert page.errors == []
+
+
+def test_migration_timeline_matches_data(page):
+    m = flows()["migration"]
+    years = [int(y) for y in m["years"]]
+    page.click("#t-migration")
+    assert int(page.get_attribute("#slider", "min")) == years[0]
+    assert int(page.get_attribute("#slider", "max")) == years[-1]
+    for y in years:
+        set_year(page, y)
+        assert page.inner_text("#yr") == str(y)
+        total = sum(m["ins"][str(y)].values())
+        assert f"{total:,}" in page.inner_text("#selNote")
+    assert page.errors == []
+
+
+def test_scope_note_on_municipal_years(page):
+    m = flows()["migration"]
+    scope = m.get("scope") or {}
+    page.click("#t-migration")
+    for y, s in scope.items():
+        set_year(page, int(y))
+        note = page.inner_text("#yrNote") if page.is_visible("#yrNote") else ""
+        if s == "municipal":
+            assert "六都" in note, y
+        else:
+            assert "六都" not in note, y
+
+
+def test_select_county_shows_net(page):
+    page.click("#t-migration")
+    # 點面積最大的縣市（離島的小框可能被其他圖層擋住）
+    i = page.evaluate("""()=>{const ps=[...document.querySelectorAll('path.county')];
+        const a=ps.map(p=>{const b=p.getBBox();return b.width*b.height});
+        return a.indexOf(Math.max(...a))}""")
+    page.locator("path.county").nth(i).dispatch_event("click")
+    assert page.inner_text("#selName") != "全台"
+    assert "淨" in page.inner_text("#selNote")
+
+
+def test_accessibility(page):
+    axe = os.environ.get("AXE_PATH")
+    if not axe:
+        pytest.skip("未設定 AXE_PATH")
+    page.add_script_tag(path=axe)
+    res = page.evaluate("async()=>await axe.run(document,{resultTypes:['violations']})")
+    bad = [(v["id"], v["impact"], len(v["nodes"])) for v in res["violations"]
+           if v["impact"] in ("serious", "critical")]
+    assert bad == [], bad
