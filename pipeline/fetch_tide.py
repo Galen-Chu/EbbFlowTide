@@ -56,7 +56,10 @@ TOWN_ALIASES = {"NIGHT_WORK": "平日夜間停留人數_統計", "NIGHT_WEEKEND"
                 "MORNING_WEEKEND": "假日早晨旅次_統計", "MIDDAY_WEEKEND": "假日中午旅次_統計",
                 "AFTERNOON_WEEKEND": "假日午後旅次_統計", "EVENING_WEEKEND": "假日晚上旅次_統計"}
 INFO = re.compile(r"^(\d{2,3})Y(\d{1,2})M$")
-TOLERANCE = 1e-4  # 鄉鎮加總與縣市的相對差上限（四捨五入造成的差異遠小於此）
+# 鄉鎮加總與縣市的相對差上限。實測同一版本最大差 0.043%（某縣市平日晚上旅次），
+# 不同版本之間至少差 1.5%，所以 0.1% 足以分辨版本。
+TOWN_TOLERANCE = 1e-3
+TOTAL_TOLERANCE = 1e-4  # 全國平日夜間與日間總數的相對差上限
 
 
 class TideError(ValueError):
@@ -136,7 +139,7 @@ def matches(county: dict[str, dict[str, int]], towns: dict[str, dict[str, float]
     keys = {k for d in towns.values() for k in d}
     if not keys or set(towns) != set(county):
         return False
-    return all(abs(towns[c][k] - county[c][k]) <= max(2, TOLERANCE * county[c][k])
+    return all(abs(towns[c][k] - county[c][k]) <= max(2, TOWN_TOLERANCE * county[c][k])
                for c in county for k in keys)
 
 
@@ -162,7 +165,7 @@ def build(texts: dict[str, str], towns: dict[str, list[str]]) -> dict:
         raise TideError(f"三個縣市檔的資料時間不同：{periods}")
     night = sum(c["night_work"] for c in counties.values())
     day = sum(c["day_work"] for c in counties.values())
-    if abs(night - day) > TOLERANCE * night:
+    if abs(night - day) > TOTAL_TOLERANCE * night:
         raise TideError(f"全國平日夜間 {night} 與日間 {day} 差太多，可能混用了版本")
     return {"period": periods.pop(), "counties": counties}
 
