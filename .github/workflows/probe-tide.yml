@@ -1,0 +1,25 @@
+name: Probe telecom signaling datasets
+
+# 探查電信信令人口資料集的下載網址與欄位。手動執行，或在修改相關程式的 PR 上試抓。
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "pipeline/probe_tide.py"
+      - "pipeline/fetch_tide.py"
+      - ".github/workflows/probe-tide.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Probe
+        run: python pipeline/probe_tide.py 160179 160180 160178 162908 162909
