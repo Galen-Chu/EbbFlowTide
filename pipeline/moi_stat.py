@@ -20,6 +20,12 @@ RESIDENCY = dict(sys="220", kind="21", type="1", funid="c0930105", cycle="41", o
                  codlst1="111", rdm="uetxlepb")
 
 
+# 外僑居留人數─按國籍別職業別分（data.gov.tw 13504），年資料，只有全國
+NATIONALITY = dict(sys="220", kind="21", type="1", funid="c0930103", cycle="4", outmode="8",
+                   utf="1", compmode="0", outkind="3", fldspc="0,29,", codlst0="111",
+                   codspc1="0,1,2,15,18,4,", rdm="ajdqUe3i")
+
+
 def query_url(params: dict, ym: str, ymt: str, **override) -> str:
     q = {**params, **override, "ym": ym, "ymt": ymt}
     return f"{BASE}?{urlencode(q, safe=',')}"
@@ -84,7 +90,14 @@ def probe(funid: str, ym: str, ymt: str) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) >= 4 and sys.argv[1] == "probe-areas":
+    if len(sys.argv) >= 4 and sys.argv[1] == "probe-nat":
+        import json
+        doc = json.loads(get_bytes(query_url(NATIONALITY, sys.argv[2], sys.argv[3]))[0].decode("utf-8-sig"))
+        print("rows:", [r for r in doc["row"]][:40])
+        print("datalen:", doc.get("datalen"), "collen:", doc.get("collen"))
+        for ci, c in enumerate(doc["col"]):
+            print(ci, c, doc["orgdata"][ci][:6])
+    elif len(sys.argv) >= 4 and sys.argv[1] == "probe-areas":
         probe_areas(sys.argv[2], sys.argv[3])
     elif len(sys.argv) >= 5 and sys.argv[1] == "probe-json":
         probe_json(sys.argv[2], sys.argv[3], sys.argv[4])
