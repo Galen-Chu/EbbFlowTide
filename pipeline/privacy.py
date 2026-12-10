@@ -34,6 +34,34 @@ def check_differencing(total: int | None, parts: list[int | None]) -> bool:
     return total is None or len(hidden) != 1
 
 
+def protect_od(raw: dict[str, dict[str, int]], ids: list[str],
+               threshold: int = SMALL_CELL_THRESHOLD) -> dict[str, dict[str, int | None]]:
+    """OD 矩陣的小格抑制加上次級抑制。
+
+    網站會公開各縣市遷入、遷出總數，若某列（或某欄）只藏了一格，
+    用總數減掉其餘可見格就能推回被藏的值。所以只要某列或某欄恰好藏一格，
+    就再藏起該列（欄）中原始值最小的可見格，重複到沒有這種列或欄為止。
+    """
+    out = {o: {d: (raw.get(o, {}).get(d, 0) if raw.get(o, {}).get(d, 0) >= threshold else None)
+               for d in ids if d != o} for o in ids}
+
+    def val(o: str, d: str) -> int:
+        return raw.get(o, {}).get(d, 0)
+
+    changed = True
+    while changed:
+        changed = False
+        lines = [[(o, d) for d in ids if d != o] for o in ids] + [[(o, d) for o in ids if o != d] for d in ids]
+        for cells in lines:
+            hidden = [c for c in cells if out[c[0]][c[1]] is None]
+            visible = [c for c in cells if out[c[0]][c[1]] is not None]
+            if len(hidden) == 1 and visible:
+                o, d = min(visible, key=lambda c: val(*c))
+                out[o][d] = None
+                changed = True
+    return out
+
+
 def protect_breakdown(total: int, parts: dict[str, int]) -> dict[str, int | None]:
     """子項抑制後若只剩一格被藏，就再多藏一格（次小者），避免被推回。"""
     out = {k: suppress(v) for k, v in parts.items()}
