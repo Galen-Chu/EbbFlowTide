@@ -222,3 +222,29 @@ def test_tide_town_drilldown_keyboard(page):
     assert page.locator("path.town").count() == 0
     assert page.evaluate("document.activeElement.getAttribute('aria-label')") == "臺北市"
     assert page.errors == []
+
+
+def test_migration_town_drilldown(page):
+    m = flows()["migration"]
+    y = str(m["years"][-1])
+    if not (m.get("towns") or {}).get(y):
+        pytest.skip("沒有鄉鎮遷徙資料")
+    page.click("#t-migration")
+    i = page.evaluate("[...document.querySelectorAll('path.county')].findIndex(p=>p.getAttribute('aria-label')==='新竹縣')")
+    page.locator("path.county").nth(i).focus()
+    page.keyboard.press("Enter")
+    page.click("#townBtn")
+    page.wait_for_selector("path.town")
+    assert page.locator("path.town").count() == 13
+    assert page.locator("path.arc").count() == 0 or page.is_hidden("path.arc")
+    assert "每千人淨遷入" in page.inner_text("#selNote")
+    page.locator("path.town").first.focus()
+    page.keyboard.press("Enter")
+    assert page.inner_text("#selName").startswith("新竹縣 ")
+    assert "遷入" in page.inner_text("#selNote")
+    # 換到沒有鄉鎮資料的年份：自動回到縣市
+    first = str(m["years"][0])
+    if first not in m["towns"]:
+        set_year(page, int(first))
+        assert page.locator("path.town").count() == 0
+    assert page.errors == []

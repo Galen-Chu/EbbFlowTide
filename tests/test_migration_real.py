@@ -76,3 +76,16 @@ def test_real_build_meets_invariants():
             line = [(o, d) for o in ids if o != d]
             if all(d in od[o] for o, _d in line):
                 assert _hidden(od, line) != 1, (y, d)
+
+
+def test_town_years_sums_months_and_suppresses():
+    import migration_real as mr
+    it = {"2025-01": {"towns": {"63000010": {"in_total": 6, "out_total": 2}, "63000020": {"in_total": 100, "out_total": 80}}},
+          "2025-02": {"towns": {"63000010": {"in_total": 3, "out_total": 1}, "63000020": {"in_total": 50, "out_total": 40}}},
+          "2026-01": {"towns": {"63000010": {"in_total": 20, "out_total": 30}}}}
+    pt = {"2025-01": {"towns": {"63000010": {"people_total": 1000}, "63000020": {"people_total": 2000}}},
+          "2025-02": {"towns": {"63000010": {"people_total": 1002}, "63000020": {"people_total": 2002}}}}
+    out = mr.town_years(it, pt, ["2025", "2026"])
+    assert "2026" not in out  # 沒有人口資料的年份略過
+    assert out["2025"]["63000010"] == [None, None, 1001]  # 9、3 都小於 10
+    assert out["2025"]["63000020"] == [150, 120, 2001]
