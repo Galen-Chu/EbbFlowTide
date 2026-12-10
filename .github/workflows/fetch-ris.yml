@@ -1,0 +1,81 @@
+name: Fetch in/out migration and population
+
+on:
+  schedule:
+    - cron: "37 3 15 * *"   # 每月 15 日 03:37 UTC（台北 11:37），在 OD 排程之後
+  workflow_dispatch:
+    inputs:
+      dataset:
+        description: "ODRP011＝遷入遷出；ODRP014＝人口"
+        type: choice
+        options: [ODRP011, ODRP014]
+        default: ODRP011
+      start:
+        description: "起始民國年月（最早 10701）；留空＝最近 3 個月"
+        required: false
+      end:
+        description: "結束民國年月；留空＝同起始"
+        required: false
+      overwrite:
+        description: "重抓已存在的期別"
+        type: boolean
+        default: false
+      max_periods:
+        description: "單次最多處理幾期"
+        default: "24"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: fetch-ris
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch, validate and aggregate
+        env:
+          DATASET: ${{ inputs.dataset }}
+          START: ${{ inputs.start }}
+          END: ${{ inputs.end }}
+          OVERWRITE: ${{ inputs.overwrite }}
+          MAX_PERIODS: ${{ inputs.max_periods || '24' }}
+        run: |
+          datasets="${DATASET:-ODRP011 ODRP014}"   # 排程時兩個都跑
+          : > /tmp/summary.md
+          for ds in $datasets; do
+            args=(--dataset "$ds" --max-periods "$MAX_PERIODS" --summary /tmp/summary-$ds.md)
+            if [ -n "$START" ]; then args+=(--start "$START"); fi
+            if [ -n "$END" ]; then args+=(--end "$END"); fi
+            if [ "$OVERWRITE" = "true" ]; then args+=(--overwrite); fi
+            python pipeline/fetch_ris.py "${args[@]}"
+            cat /tmp/summary-$ds.md >> /tmp/summary.md
+          done
+
+      - name: Open pull request with new periods
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -z "$(git status --porcelain data/inout data/pop)" ]; then
+            echo "沒有新的期別，不開 PR"; exit 0
+          fi
+          branch="data/ris-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add data/inout data/pop
+          n=$(git diff --cached --name-only | wc -l)
+          git commit -m "Add in/out migration and population data (${n} files)"
+          git push -u origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "資料更新：遷入遷出與人口（${n} 個期別檔）" \
+            --body-file /tmp/summary.md
