@@ -1,9 +1,11 @@
-"""把 raw/ 的資料（或示意資料）整理成前端用的 site/data/flows.json。
+"""整理成前端用的 site/data/flows.json。
 
-    python build.py --demo      # 用示意資料
-    python build.py             # 用 raw/ 的真實資料（需先跑 fetch.py）
+    python build.py --demo
 
-不論哪種模式，輸出前都會經過 privacy.py 的規則。
+每個資料層各自決定來源，並記在 meta.layers：
+  - 國內遷徙：data/od/ 有期別檔就用真實資料，否則用示意資料
+  - 移民居留、日夜潮汐：尚未接上真實資料，使用示意資料
+不論來源，輸出前都會經過 privacy.py 的規則。
 """
 from __future__ import annotations
 
@@ -13,21 +15,13 @@ from datetime import date
 from pathlib import Path
 
 import demo
+import migration_real
 from config import LICENSE_NOTE, MAX_ARCS_PER_VIEW, SMALL_CELL_THRESHOLD
-from privacy import assert_granularity, protect_breakdown, suppress, suppress_od
+from privacy import assert_granularity, protect_breakdown, suppress
 
-OUT = Path(__file__).parent.parent / "site" / "data" / "flows.json"
-
-
-def load_real() -> dict:
-    """真實模式：把 raw/ 轉成與 demo.make() 相同結構。
-
-    已完成：國內遷徙 OD（od_loader.py，raw/od/*.csv）。
-    待完成：遷入遷出總量（2023 年以前）、人口基準、外來人口居留、信令人口。
-    全部完成前，網站繼續使用示意資料，不混用真實與示意數字。"""
-    raise NotImplementedError(
-        "OD 已可用 od_loader.py 讀取；其餘資料層尚未接上，請先用 --demo（見 SA 文件「真實資料接入規格」）"
-    )
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "site" / "data" / "flows.json"
+OD_DIR = ROOT / "data" / "od"
 
 
 def apply_rules(d: dict) -> dict:
@@ -36,7 +30,6 @@ def apply_rules(d: dict) -> dict:
     assert_granularity("foreign_by_nationality", "nation")
     assert_granularity("signaling_population", "county")
 
-    d["od"] = {y: suppress_od(m) for y, m in d["od"].items()}
     for y, rows in d["foreign"].items():
         for cid, r in rows.items():
             r["total"] = suppress(r["total"])
@@ -50,12 +43,18 @@ def apply_rules(d: dict) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--demo", action="store_true")
+    ap.add_argument("--demo", action="store_true", help="尚未接上真實資料的圖層使用示意資料（目前必填）")
     a = ap.parse_args()
-    data = demo.make() if a.demo else load_real()
+    if not a.demo:
+        raise SystemExit("移民居留與日夜潮汐尚未接上真實資料，請加上 --demo")
+
+    data = demo.make()
+    migration = migration_real.load(OD_DIR) or migration_real.from_demo(data["od"])
+    del data["od"]  # 國內遷徙只從 migration 讀，不留兩份
+    data["migration"] = migration
     data = apply_rules(data)
     data["meta"] = {
-        "demo": a.demo,
+        "layers": {"migration": migration["source"], "immigration": "demo", "tide": "demo"},
         "built": date.today().isoformat(),
         "license": LICENSE_NOTE,
         "smallCell": SMALL_CELL_THRESHOLD,
@@ -63,8 +62,9 @@ def main() -> None:
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
-    supp = sum(v is None for m in data["od"].values() for row in m.values() for v in row.values())
-    print(f"wrote {OUT} ({OUT.stat().st_size/1024:.0f} KB), OD 抑制格數：{supp}")
+    supp = sum(v is None for m in migration["od"].values() for row in m.values() for v in row.values())
+    print(f"wrote {OUT} ({OUT.stat().st_size / 1024:.0f} KB)")
+    print(f"國內遷徙：{migration['source']}，年份 {migration['years']}，抑制格數 {supp}")
 
 
 if __name__ == "__main__":
