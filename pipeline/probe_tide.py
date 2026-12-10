@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 
 UA = {"User-Agent": "EbbFlowTide-pipeline/0.3 (+https://github.com/Galen-Chu/EbbFlowTide)"}
 COUNTY = {"night": "160179", "day": "160180", "trips": "160178"}
-TOWN_CANDIDATES = ["162905", "162906", "162907", "162908", "162909", "162910", "162911"]
+TOWN_CANDIDATES = ["162907", "162908", "162909"]
 
 
 def get(url: str) -> bytes:
@@ -57,14 +57,17 @@ def main() -> None:
             head, data = table(u)
             print("  head:", head[:9], "rows:", len(data))
             agg = {j: by_county(head, data, j) for j in range(4, len(head) - 1)}
-            for kind, versions in county.items():
-                for vi, (chead, cdata) in enumerate(versions):
-                    cmap = {r[0]: r for r in cdata}
-                    for j, a in agg.items():
+            for j, a in agg.items():
+                best = []
+                for kind, versions in county.items():
+                    for vi, (chead, cdata) in enumerate(versions):
+                        cmap = {r[0]: r for r in cdata}
                         for k in range(2, len(chead) - 1):
-                            diff = max(abs(a[c] - float(cmap[c][k])) for c in a if c in cmap)
-                            if diff < 2:
-                                print(f"    鄉鎮欄 {head[j]} ＝ 縣市 {kind} 版本{vi + 1} 欄 {chead[k]}（最大差 {diff:.2f}）")
+                            rel = max(abs(a[c] - float(cmap[c][k])) / max(float(cmap[c][k]), 1)
+                                      for c in a if c in cmap)
+                            best.append((rel, f"{kind} 版本{vi + 1} {chead[k]}"))
+                best.sort()
+                print(f"    {head[j]}: 最接近 {best[0][1]}（最大相對差 {best[0][0]:.5%}），其次 {best[1][1]}（{best[1][0]:.5%}）")
 
 
 if __name__ == "__main__":
