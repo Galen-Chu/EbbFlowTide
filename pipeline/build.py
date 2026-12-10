@@ -3,7 +3,7 @@
     python build.py --demo
 
 每個資料層各自決定來源，並記在 meta.layers：
-  - 國內遷徙：data/od/ 有期別檔就用真實資料，否則用示意資料
+  - 國內遷徙：data/inout/ 有期別檔就用真實資料（另用 data/od/、data/pop/），否則用示意資料
   - 移民居留、日夜潮汐：尚未接上真實資料，使用示意資料
 不論來源，輸出前都會經過 privacy.py 的規則。
 """
@@ -21,7 +21,6 @@ from privacy import assert_granularity, protect_breakdown, suppress
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "site" / "data" / "flows.json"
-OD_DIR = ROOT / "data" / "od"
 
 
 def apply_rules(d: dict) -> dict:
@@ -49,7 +48,7 @@ def main() -> None:
         raise SystemExit("移民居留與日夜潮汐尚未接上真實資料，請加上 --demo")
 
     data = demo.make()
-    migration = migration_real.load(OD_DIR) or migration_real.from_demo(data["od"])
+    migration = migration_real.load(ROOT) or migration_real.from_demo(data["od"])
     del data["od"]  # 國內遷徙只從 migration 讀，不留兩份
     data["migration"] = migration
     data = apply_rules(data)
