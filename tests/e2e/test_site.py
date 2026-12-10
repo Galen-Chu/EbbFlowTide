@@ -163,3 +163,20 @@ def test_tab_order_north_to_south(page):
     # 本島縣市大致由北到南（容許相鄰縣市中心點的小幅交錯）
     assert ys[0] < ys[-1]
     assert sum(b < a - 40 for a, b in zip(ys, ys[1:])) == 0
+
+
+def test_immigration_timeline_and_totals(page):
+    im = flows()["immigration"]
+    page.click("#t-immigration")
+    years = im["years"]
+    assert int(page.get_attribute("#slider", "min")) == years[0]
+    assert int(page.get_attribute("#slider", "max")) == years[-1]
+    for y in (years[0], years[-1]):
+        set_year(page, y)
+        assert f"{im['national'][str(y)]['total']:,}" in page.inner_text("#selNote")
+        if im["months"][str(y)] < 12 and im["source"] == "real":
+            assert "月底" in page.inner_text("#yrNote")
+    page.locator("path.county").first.focus()
+    page.keyboard.press("Enter")
+    assert "每千人" in page.inner_text("#selNote")
+    assert page.errors == []

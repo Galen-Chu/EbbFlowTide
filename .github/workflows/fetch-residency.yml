@@ -1,0 +1,67 @@
+name: Fetch foreign residents
+
+# 外來人口在臺居留人數（內政部統計查詢網）。每月 15 日抓最近 6 個月中缺少的期別，
+# 驗證後寫入 data/residency/ 並開 PR；也可手動補撈。官方約落後 2 到 3 個月。
+on:
+  schedule:
+    - cron: "47 4 15 * *"   # 每月 15 日 04:47 UTC（台北 12:47）
+  workflow_dispatch:
+    inputs:
+      start:
+        description: "起始民國年月（最早 10101）；留空＝最近 6 個月"
+        required: false
+      end:
+        description: "結束民國年月；留空＝同起始"
+        required: false
+      overwrite:
+        description: "重抓已存在的期別"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: fetch-residency
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch, validate and write
+        env:
+          START: ${{ inputs.start }}
+          END: ${{ inputs.end }}
+          OVERWRITE: ${{ inputs.overwrite }}
+        run: |
+          args=(--summary /tmp/summary.md)
+          if [ -n "$START" ]; then args+=(--start "$START"); fi
+          if [ -n "$END" ]; then args+=(--end "$END"); fi
+          if [ "$OVERWRITE" = "true" ]; then args+=(--overwrite); fi
+          python pipeline/fetch_residency.py "${args[@]}"
+      - name: Open pull request with new periods
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p data/residency
+          if [ -z "$(git status --porcelain data/residency)" ]; then
+            echo "沒有新的期別，不開 PR"; exit 0
+          fi
+          branch="data/residency-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add data/residency
+          n=$(git diff --cached --name-only | wc -l)
+          git commit -m "Add foreign resident data (${n} periods)"
+          git push -u origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "資料更新：外來人口居留（${n} 個期別檔）" \
+            --body-file /tmp/summary.md

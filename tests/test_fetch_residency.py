@@ -1,0 +1,164 @@
+import json
+import random
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pipeline"))
+import fetch_residency as fr  # noqa: E402
+import residency_real  # noqa: E402
+from codes import COUNTIES  # noqa: E402
+from privacy import protect_table  # noqa: E402
+
+STATUSES = fr.STATUSES
+# 官方欄位順序的縮影：含改制前名稱與未詳
+AREAS = (["區域別總計", "新北市", "臺北縣", "臺北市", "桃園市", "桃園縣(103年改制前)", "臺中市",
+          "臺中市(99年改制前)", "臺中縣", "臺南市", "臺南市(99年改制前)", "臺南縣", "高雄市",
+          "高雄市(99年改制前)", "高雄縣"]
+         + [c[2] for c in COUNTIES if c[2] not in {"新北市", "臺北市", "桃園市", "臺中市", "臺南市", "高雄市"}]
+         + ["未詳"])
+
+
+OLD = {"臺北縣", "桃園縣(103年改制前)", "臺中市(99年改制前)", "臺中縣", "臺南市(99年改制前)", "臺南縣",
+       "高雄市(99年改制前)", "高雄縣"}
+
+
+def make_doc(months: list[str], seed: int = 1, unknown: int = 0, taoyuan: str = "") -> dict:
+    """依官方結構產生一致的 JSON：col=[身分別, 區域, 性別]，orgdata[欄][列]。
+
+    taoyuan="dup"：改制前桃園縣欄與桃園市欄數字相同（官方 101–103 年的實際情形）；
+    taoyuan="old"：只有改制前欄位有數字，現行欄為 0。全國總計只算一次。
+    """
+    rnd = random.Random(seed)
+    rows = [["114年", ""]] + [[f"{m[:3]}年 {int(m[3:])}月", ""] for m in months]
+    # base[status][area] per month
+    vals = {}
+    for mi in range(len(months)):
+        for s in STATUSES:
+            for a in AREAS[1:]:
+                if a == "未詳":
+                    v = unknown
+                elif a in OLD:
+                    v = 0
+                else:
+                    v = rnd.randint(0, 3000) if s != "外國人" else rnd.randint(500, 90000)
+                vals[(mi, s, a)] = v
+            if taoyuan == "dup":
+                vals[(mi, s, "桃園縣(103年改制前)")] = vals[(mi, s, "桃園市")]
+            elif taoyuan == "old":
+                vals[(mi, s, "桃園縣(103年改制前)")], vals[(mi, s, "桃園市")] = vals[(mi, s, "桃園市")], 0
+    cols, data = [], []
+    for s in ["總計"] + STATUSES:
+        for a in AREAS:
+            for sex in ["性別總計", "男", "女"]:
+                series = []
+                for mi in range(len(months)):
+                    ss = STATUSES if s == "總計" else [s]
+                    aa = [x for x in AREAS[1:] if x not in OLD or (taoyuan == "old" and x.startswith("桃園縣"))] \
+                        if a == "區域別總計" else [a]
+                    v = sum(vals[(mi, x, y)] for x in ss for y in aa)
+                    series.append(v if sex == "性別總計" else v // 2)
+                cols.append([s, a, sex])
+                data.append([series[-1]] + series)  # 年列＝最後一個月
+    return {"col": cols, "row": rows, "orgdata": data}
+
+
+def test_parse_merges_old_names_and_validates():
+    for mode in ("dup", "old", ""):
+        doc = make_doc(["11411", "11412"], taoyuan=mode, unknown=3)
+        recs = fr.parse(doc)  # 驗證會擋下重複計算
+        assert sorted(recs) == ["11411", "11412"]
+        r = recs["11412"]
+        assert set(r["counties"]) == {c[1] for c in COUNTIES}
+        assert r["counties"]["H"]["total"] > 0
+        assert r["unknown"]["總計"] == 3 * len(STATUSES)
+        assert sum(c["total"] for c in r["counties"].values()) + r["unknown"]["總計"] == r["total"]
+
+
+def test_parse_rejects_inconsistent_totals():
+    doc = make_doc(["11412"])
+    doc["orgdata"][0][1] += 5  # 全國總計多 5 人
+    with pytest.raises(fr.ResidencyError):
+        fr.parse(doc)
+
+
+def test_parse_rejects_unknown_area():
+    doc = make_doc(["11412"])
+    i = next(i for i, c in enumerate(doc["col"]) if c[1] == "澎湖縣")
+    for j in range(i, i + 3):
+        doc["col"][j][1] = "火星市"
+    with pytest.raises(fr.ResidencyError):
+        fr.parse(doc)
+
+
+def test_parse_no_month_rows_means_unpublished():
+    doc = make_doc(["11412"])
+    doc["row"] = [["115年", ""], ["115年", ""]]
+    assert fr.parse(doc) == {}
+
+
+def test_run_writes_and_skips_existing(tmp_path):
+    docs = {"114": make_doc(["11411", "11412"]), "115": make_doc(["11501"], seed=2)}
+    calls = []
+
+    def get(url):
+        calls.append(url)
+        return docs["115" if "ym=115" in url else "114"]
+
+    written = fr.run(["11411", "11412", "11501", "11502"], tmp_path, get=get)
+    assert written == ["2025-11", "2025-12", "2026-01"]  # 11502 尚未發布
+    assert len(calls) == 2  # 每個民國年查一次
+    rec = json.loads((tmp_path / "2026-01.json").read_text(encoding="utf-8"))
+    assert rec["period"] == "2026-01" and rec["dataset"] == "c0930105"
+    assert fr.run(["11411", "11412"], tmp_path, get=get) == []
+
+
+def test_protect_table_invariants():
+    rnd = random.Random(5)
+    for _ in range(200):
+        raw = {r: {c: rnd.choice([0, 3, 9, 10, 12, 50, 400]) for c in "abcd"} for r in "pqrstu"}
+        out = protect_table(raw)
+        cells = [(r, c) for r in raw for c in raw[r]]
+        for r, c in cells:
+            if raw[r][c] < 10:
+                assert out[r][c] is None
+            elif out[r][c] is not None:
+                assert out[r][c] == raw[r][c]
+        lines = [[(r, c) for c in "abcd"] for r in raw] + [[(r, c) for r in raw] for c in "abcd"]
+        for line in lines:
+            hidden = sum(out[r][c] is None for r, c in line)
+            assert hidden != 1 or hidden == len(line)
+
+
+def _pop(people: int) -> dict:
+    return {"counties": {c[1]: {"people_total": people, "household_no": 1} for c in COUNTIES}}
+
+
+def test_residency_build_picks_last_common_month(tmp_path):
+    fr.run(["11411", "11412"], tmp_path / "res", get=lambda u: make_doc(["11411", "11412"]))
+    fr.run(["11501", "11502"], tmp_path / "res", get=lambda u: make_doc(["11501", "11502"], seed=3))
+    res = residency_real._read_dir(tmp_path / "res")
+    pop = {"2025-11": _pop(1000), "2025-12": _pop(2000), "2026-01": _pop(3000), "2026-02": _pop(4000)}
+    out = residency_real.build(res, pop, {"2025": "測試註記"})
+    assert out["years"] == [2025, 2026]
+    assert out["months"] == {"2025": 12, "2026": 2}
+    assert out["pop"]["2026"]["A"] == 4000  # 分母用同一個月
+    assert out["national"]["2025"]["total"] == res["2025-12"]["total"]
+    assert "2 月底" in out["notes"]["2026"] and out["notes"]["2025"] == "測試註記"
+    assert [m for m, _ in out["monthly"]] == ["2025-11", "2025-12", "2026-01", "2026-02"]
+    for y in out["counties"].values():
+        for cid, c in y.items():
+            hidden = [v for v in c["parts"].values() if v is None]
+            assert len(hidden) != 1
+
+
+def test_residency_real_data_if_present():
+    root = Path(__file__).resolve().parents[1]
+    out = residency_real.load(root)
+    if out is None:
+        pytest.skip("data/residency 尚未補撈")
+    for y in out["years"]:
+        n = out["national"][str(y)]
+        assert n["total"] == sum(n["parts"].values())
+        assert sum(c["total"] or 0 for c in out["counties"][str(y)].values()) + n["unknown"] == n["total"]
