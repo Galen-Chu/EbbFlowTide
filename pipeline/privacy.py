@@ -79,3 +79,27 @@ def protect_breakdown(total: int, parts: dict[str, int]) -> dict[str, int | None
         if visible:
             out[visible[0][1]] = None
     return out
+
+
+def protect_table(raw: dict[str, dict[str, int]],
+                  threshold: int = SMALL_CELL_THRESHOLD) -> dict[str, dict[str, int | None]]:
+    """二維表（例如 縣市 × 身分別）的小格抑制加上次級抑制。
+
+    列總數（各縣市總數）與欄總數（全國各身分別人數）都會公開，所以任一列或欄
+    只藏了一格時，就再藏起該列（欄）中原始值最小的可見格，重複到沒有這種列或欄為止。
+    """
+    out = {r: {c: (v if v >= threshold else None) for c, v in row.items()} for r, row in raw.items()}
+    cols = sorted({c for row in raw.values() for c in row})
+    lines = [[(r, c) for c in row] for r, row in raw.items()]
+    lines += [[(r, c) for r in raw if c in raw[r]] for c in cols]
+    changed = True
+    while changed:
+        changed = False
+        for line in lines:
+            hidden = [rc for rc in line if out[rc[0]][rc[1]] is None]
+            visible = [rc for rc in line if out[rc[0]][rc[1]] is not None]
+            if len(hidden) == 1 and visible:
+                r, c = min(visible, key=lambda rc: (raw[rc[0]][rc[1]], rc))
+                out[r][c] = None
+                changed = True
+    return out

@@ -47,4 +47,7 @@ MIGRATION_NOTES = {
             "全年也比前幾年少，原因尚未確認。",
 }
 
+# 移民居留的資料註記（人工撰寫，顯示在網站對應年份）。修改需經 review。
+RESIDENCY_NOTES: dict[str, str] = {}
+
 LICENSE_NOTE ="資料來源：內政部、內政部移民署，依政府資料開放授權條款第1版使用。"

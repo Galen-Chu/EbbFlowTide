@@ -40,7 +40,17 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             python pipeline/moi_stat.py probe "$FUNID" "$YM" "$YMT"
           else
-            python pipeline/moi_stat.py probe-json c0930105 11410 11512
-            python pipeline/moi_stat.py probe-json c0930105 10101 10103
-            python pipeline/moi_stat.py probe-json c0930105 10312 10312
+            # 對真實資料實際抓幾段並驗證（不寫進 repo）：改制前（101、103 年）與最新期別
+            python pipeline/fetch_residency.py --start 10101 --end 10103 --out-dir /tmp/res
+            python pipeline/fetch_residency.py --start 10311 --end 10312 --out-dir /tmp/res
+            python pipeline/fetch_residency.py --start 10701 --end 10701 --out-dir /tmp/res
+            python pipeline/fetch_residency.py --start 11507 --end 11512 --out-dir /tmp/res
+            python - <<'PY'
+          import json, glob
+          for f in sorted(glob.glob('/tmp/res/*.json')):
+              r = json.load(open(f))
+              top = sorted(r['counties'].items(), key=lambda kv: -kv[1]['total'])[:3]
+              print(r['period'], r['total'], r['unknown'], [(k, v['total']) for k, v in top],
+                    {k: v['total'] for k, v in r['counties'].items() if k in 'HZW'})
+          PY
           fi
