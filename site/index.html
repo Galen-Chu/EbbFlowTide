@@ -132,7 +132,7 @@ function flowsOf(y){return{od:M().od[y],ins:M().ins[y],outs:M().outs[y]}}
 function sourceHtml(){
   const L=LAYER[S.mode]&&LAYER[S.mode]();
   if(L&&D.meta.layers[S.mode]==='real'){const ds=L.datasets||[L.dataset];const ag=[...new Set(ds.map(d=>d.agency))].join('、');
-    return{cls:'real',html:`真實資料｜${esc(ag)}：${ds.map(d=>`<a href="${esc(d.url)}">${esc(d.name)}</a>`).join('、')}（${esc(L.first)} 至 ${esc(L.last)}）`}}
+    return{cls:'real',html:`真實資料｜${esc(ag)}：${ds.map(d=>`<a href="${esc(d.url)}">${esc(d.name)}</a>`).join('、')}（${L.first===L.last?esc(L.first):`${esc(L.first)} 至 ${esc(L.last)}`}）`}}
   return{cls:'demo',html:'示意資料｜由重力模型產生，用來驗證介面，非官方統計'}}
 function spark(y,cIn,ms=M().monthly,title='每月跨縣市遷徙人次',unit='人次'){
   if(!ms||!ms.length)return'';
