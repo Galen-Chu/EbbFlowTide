@@ -29,8 +29,8 @@ def town_csv(kind: str, scale: float = 1.0) -> str:
     lines = [",".join(head)]
     for i, (code, name) in enumerate(CODES):
         vals = [(100000 + i * 1000 + j) * scale for j in range(len(names))]
-        for t in (0.4, 0.6):
-            lines.append(f"{code},{name},{code}010,區,"
+        for k, t in enumerate((0.4, 0.6)):
+            lines.append(f"{code},{name},{code}0{k}0,區{k},"
                          + ",".join(f"{v * t:.2f}" for v in vals) + ",109Y11M")
     return "\n".join(lines) + "\n"
 
@@ -76,3 +76,28 @@ def test_tide_real_shape():
     a = out["counties"]["A"]
     assert out["source"] == "real" and out["period"] == "2020-11"
     assert len(a["trips"]) == 4 and a["registered"] == 5
+
+
+def test_towns_kept_from_matching_version():
+    texts = {"night": county_csv("night"), "day": county_csv("day"), "trips": county_csv("trips")}
+    rec = ft.build(texts, {k: [town_csv(k, 1.03), town_csv(k)] for k in texts})
+    assert len(rec["towns"]) == 2 * len(COUNTIES)
+    t = rec["towns"]["65000000"]
+    assert t["county"] == "F" and t["name"] == "區0"
+    # 鄉鎮數字來自對得上的版本（倍率 1.0），加總等於縣市
+    f_night = sum(v["night_work"] for v in rec["towns"].values() if v["county"] == "F")
+    assert abs(f_night - rec["counties"]["F"]["night_work"]) <= 2
+    out = tide_real.build(rec, None, rec["towns"])
+    assert out["towns"]["65000000"]["c"] == "F" and len(out["towns"]["65000000"]["trips"]) == 4
+
+
+def test_town_codes_match_boundaries():
+    import json
+    root = Path(__file__).resolve().parents[1]
+    tf = sorted((root / "data" / "tide").glob("*-towns.json"))
+    if not tf:
+        pytest.skip("尚未抓取鄉鎮資料")
+    topo = json.loads((root / "site" / "data" / "towns.json").read_text(encoding="utf-8"))
+    atlas = {g["properties"]["TOWNCODE"] for g in topo["objects"]["towns"]["geometries"]}
+    towns = json.loads(tf[-1].read_text(encoding="utf-8"))["towns"]
+    assert set(towns) == atlas

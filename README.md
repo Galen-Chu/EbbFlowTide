@@ -65,10 +65,11 @@ data/inout/          各期各縣市遷入遷出分項（ODRP011 縣市加總）
 data/pop/            各期各縣市戶數與人口（ODRP014 縣市加總）
 data/residency/      各期各縣市外來人口居留（月底存量，含身分別與未詳）
 data/nationality/    各年全國外僑居留依國籍、職業（年底）
-data/tide/           電信信令人口各期（縣市：夜間、日間、旅次）
+data/tide/           電信信令人口各期（縣市：YYYY-MM.json；鄉鎮：YYYY-MM-towns.json）
 tests/               pytest
 site/
   index.html         前端（D3 + TopoJSON）
+  data/towns.json    鄉鎮市區邊界（taiwan-atlas towns-10t，下鑽時才載入）
   data/              flows.json、counties.json（taiwan-atlas 縣市界）
 .github/workflows/
   test.yml           每個 PR 跑 pytest
@@ -174,7 +175,8 @@ cd ../site && python -m http.server  # 開 http://localhost:8000
 
 - [x] 電信信令人口接上真實資料（縣市，2020 年 11 月），以鄉鎮檔加總驗證版本，並與同月戶籍人口比較
 - [ ] 取得 2023 年 11 月等較新期別（內政部已發布，但尚未上開放資料平臺；可向統計處詢問）
-- [ ] 鄉鎮層級下鑽
+- [x] 鄉鎮層級下鑽（日夜潮汐）：選縣市後可進入鄉鎮市區，鍵盤可操作；鄉鎮數字與縣市同一版本
+- [ ] 國內遷徙鄉鎮層級（遷入遷出、每千人）
 - [ ] 英文版
 
 **第四階段：此刻**

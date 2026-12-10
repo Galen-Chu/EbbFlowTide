@@ -135,6 +135,28 @@ def town_sums(kind: str, text: str) -> dict[str, dict[str, float]]:
     return sums
 
 
+def town_table(kind: str, text: str) -> dict[str, dict]:
+    """鄉鎮檔 → {8 碼鄉鎮代碼: {"county", "name", 各欄}}。"""
+    head, rows = parse_csv(text)
+    out = {}
+    for r in rows:
+        cid = BY_CODE.get(r[0].strip().zfill(5))
+        code = r[2].strip().zfill(8)
+        if cid is None or len(code) != 8 or not code.isdigit():
+            raise TideError(f"鄉鎮代碼格式不符：{r[:4]}")
+        rec = {"county": cid, "name": r[3].strip()}
+        for key, name in FIELDS[kind].items():
+            try:
+                v = float(r[col(head, name)])
+            except TideError:
+                continue
+            if v < 0:
+                raise TideError(f"{code} {name} 為負數")
+            rec[key] = round(v)
+        out[code] = rec
+    return out
+
+
 def matches(county: dict[str, dict[str, int]], towns: dict[str, dict[str, float]]) -> bool:
     keys = {k for d in towns.values() for k in d}
     if not keys or set(towns) != set(county):
@@ -153,21 +175,28 @@ def town_texts(dataset: str) -> list[str]:
 def build(texts: dict[str, str], towns: dict[str, list[str]]) -> dict:
     """texts：縣市檔內容；towns：各類鄉鎮檔內容。驗證後回傳期別紀錄。"""
     counties: dict[str, dict] = {}
+    town_out: dict[str, dict] = {}
     periods = set()
     for kind, text in texts.items():
         p, table = county_table(kind, text)
         periods.add(p)
-        if not any(matches(table, town_sums(kind, t)) for t in towns.get(kind, [])):
+        matched = [t for t in towns.get(kind, []) if matches(table, town_sums(kind, t))]
+        if not matched:
             raise TideError(f"{kind}：縣市檔與鄉鎮檔加總對不上，可能換了版本")
         for cid, rec in table.items():
             counties.setdefault(cid, {}).update(rec)
+        for code, rec in town_table(kind, matched[0]).items():  # 與縣市同版本的鄉鎮數字
+            town_out.setdefault(code, {}).update(rec)
+    keys = {k for f in FIELDS.values() for k in f}
+    if any(set(t) - {"county", "name"} != keys for t in town_out.values()):
+        raise TideError("各鄉鎮的欄位不齊，三類鄉鎮檔的鄉鎮清單可能不同")
     if len(periods) != 1:
         raise TideError(f"三個縣市檔的資料時間不同：{periods}")
     night = sum(c["night_work"] for c in counties.values())
     day = sum(c["day_work"] for c in counties.values())
     if abs(night - day) > TOTAL_TOLERANCE * night:
         raise TideError(f"全國平日夜間 {night} 與日間 {day} 差太多，可能混用了版本")
-    return {"period": periods.pop(), "counties": counties}
+    return {"period": periods.pop(), "counties": counties, "towns": town_out}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -178,20 +207,22 @@ def main(argv: list[str] | None = None) -> int:
     texts = {k: get(u).decode("utf-8-sig") for k, u in SOURCES.items()}
     towns = {k: town_texts(ds) for k, ds in TOWN_DATASETS.items()}
     rec = build(texts, towns)
-    path = a.out_dir / f"{rec['period']}.json"
-    if path.exists() and not a.overwrite:
-        print(f"{path.name} 已存在，略過")
-        return 0
     a.out_dir.mkdir(parents=True, exist_ok=True)
-    doc = {"period": rec["period"], "source": "內政部統計處：全國各縣市電信信令人口統計資料",
-           "pages": PAGES, "urls": SOURCES,
-           "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-           "unit": "人（一個月內行動裝置最常出現位置的推估）；旅次為人次",
-           "counties": rec["counties"]}
-    path.write_text(json.dumps(doc, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    meta = {"period": rec["period"], "source": "內政部統計處：全國各縣市、鄉鎮市區電信信令人口統計資料",
+            "pages": PAGES, "urls": SOURCES, "town_datasets": TOWN_DATASETS,
+            "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "unit": "人（一個月內行動裝置最常出現位置的推估）；旅次為人次"}
+    for suffix, body in (("", {"counties": rec["counties"]}), ("-towns", {"towns": rec["towns"]})):
+        path = a.out_dir / f"{rec['period']}{suffix}.json"
+        if path.exists() and not a.overwrite:
+            print(f"{path.name} 已存在，略過")
+            continue
+        path.write_text(json.dumps({**meta, **body}, ensure_ascii=False, indent=1, sort_keys=True) + "\n",
+                        encoding="utf-8")
+        print(f"寫入 {path.name}")
     c = rec["counties"]["A"]
-    print(f"寫入 {path.name}：臺北市平日日間 {c['day_work']:,}、夜間 {c['night_work']:,}，"
-          f"差 {c['day_work'] - c['night_work']:,}")
+    print(f"臺北市平日日間 {c['day_work']:,}、夜間 {c['night_work']:,}，差 {c['day_work'] - c['night_work']:,}；"
+          f"鄉鎮 {len(rec['towns'])} 個")
     return 0
 
 

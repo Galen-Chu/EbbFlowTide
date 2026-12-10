@@ -18,8 +18,10 @@ DATASETS = [
 TRIPS = ["morning", "midday", "afternoon", "evening"]
 
 
-def build(rec: dict, pop: dict | None = None) -> dict:
+def build(rec: dict, pop: dict | None = None, towns: dict | None = None) -> dict:
     assert_granularity("signaling_population", "county")
+    if towns:
+        assert_granularity("signaling_population", "town")
     counties = {}
     for cid, c in rec["counties"].items():
         counties[cid] = {
@@ -28,19 +30,26 @@ def build(rec: dict, pop: dict | None = None) -> dict:
             "trips": [suppress(c[f"trips_{t}_work"]) for t in TRIPS],
             "registered": pop["counties"][cid]["people_total"] if pop else None,
         }
+    town_out = {code: {"c": t["county"], "n": t["name"],
+                       "night": suppress(t["night_work"]), "day": suppress(t["day_work"]),
+                       "trips": [suppress(t[f"trips_{k}_work"]) for k in TRIPS]}
+                for code, t in (towns or {}).items()}
     p = rec["period"]
     return {"source": "real", "datasets": DATASETS, "period": p, "first": p, "last": p,
-            "registered_period": p if pop else None, "counties": counties}
+            "registered_period": p if pop else None, "counties": counties, "towns": town_out}
 
 
 def load(root: Path) -> dict | None:
-    files = sorted((root / "data" / "tide").glob("*.json"))
+    d = root / "data" / "tide"
+    files = sorted(f for f in d.glob("*.json") if not f.stem.endswith("-towns"))
     if not files:
         return None
     rec = json.loads(files[-1].read_text(encoding="utf-8"))
     pf = root / "data" / "pop" / f"{rec['period']}.json"
     pop = json.loads(pf.read_text(encoding="utf-8")) if pf.exists() else None
-    return build(rec, pop)
+    tf = d / f"{rec['period']}-towns.json"
+    towns = json.loads(tf.read_text(encoding="utf-8"))["towns"] if tf.exists() else None
+    return build(rec, pop, towns)
 
 
 def from_demo(tide: dict) -> dict:
@@ -49,4 +58,4 @@ def from_demo(tide: dict) -> dict:
                       "trips": [suppress(v) for v in t["trips"]], "registered": None}
                 for cid, t in tide.items()}
     return {"source": "demo", "datasets": [], "period": None, "first": "", "last": "",
-            "registered_period": None, "counties": counties}
+            "registered_period": None, "counties": counties, "towns": {}}
