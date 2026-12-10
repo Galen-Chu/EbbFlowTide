@@ -54,13 +54,15 @@ pipeline/
   crosscheck.py      遷入遷出表與縣市間流向逐月比對
   moi_stat.py        內政部統計查詢網擷取與探查
   fetch_residency.py 外來人口居留擷取、改制前縣市對照與總數驗證
-  residency_real.py  data/residency、data/pop → 網站移民居留層（年底存量、每千人、二維抑制）
+  fetch_nationality.py 外僑居留依國籍、職業（全國、年資料）擷取與驗證
+  residency_real.py  data/residency、data/pop、data/nationality → 網站移民居留層
   demo.py            示意資料產生器（尚未接上真實資料的圖層使用）
   build.py           組合各圖層 → site/data/flows.json
 data/od/             各期縣市 OD（YYYY-MM.json，含下載網址與 SHA-256）
 data/inout/          各期各縣市遷入遷出分項（ODRP011 縣市加總）
 data/pop/            各期各縣市戶數與人口（ODRP014 縣市加總）
 data/residency/      各期各縣市外來人口居留（月底存量，含身分別與未詳）
+data/nationality/    各年全國外僑居留依國籍、職業（年底）
 tests/               pytest
 site/
   index.html         前端（D3 + TopoJSON）
@@ -157,7 +159,7 @@ cd ../site && python -m http.server  # 開 http://localhost:8000
 
 - [x] 外來人口居留接上真實資料（縣市層級；2012 年起入庫，網站顯示 2018 年起），每月排程
 - [x] 縣市只公開外來居留總數；身分別（外國人、中國大陸地區人民、香港澳門居民、無戶籍國民）與國籍一樣只給全國總量
-- [ ] 依國籍的全國統計（移民署外僑居留統計表），只給全國總量
+- [x] 依國籍的全國統計（外僑居留人數─按國籍別職業別分，年資料），只給全國總量；前 8 大國籍＋其他，並列移工人數
 - [ ] 敘事文字請移民或新住民團體審閱
 
 **第三階段：日夜潮汐**

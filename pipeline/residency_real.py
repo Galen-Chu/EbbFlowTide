@@ -33,7 +33,32 @@ def _read_dir(d: Path) -> dict[str, dict]:
     return {f.stem: json.loads(f.read_text(encoding="utf-8")) for f in sorted(d.glob("*.json"))}
 
 
-def build(res: dict[str, dict], pop: dict[str, dict], notes: dict[str, str] | None = None) -> dict:
+NAT_TOP = 8
+NAT_DATASET = {"name": "外僑居留人數─按國籍別職業別分", "agency": "內政部移民署",
+               "url": "https://data.gov.tw/dataset/13504"}
+
+
+def nationality_view(nat: dict[str, dict], years: list[str]) -> dict[str, dict]:
+    """每個網站年度配上「不晚於該年的最新一年」國籍統計：前幾大國籍＋其他、移工人數。只有全國。"""
+    assert_granularity("foreign_by_nationality", "nation")
+    out = {}
+    have = sorted(nat)
+    for y in years:
+        usable = [n for n in have if n <= y]
+        if not usable:
+            continue
+        r = nat[usable[-1]]
+        ranked = sorted(r["by_nationality"].items(), key=lambda kv: (-kv[1], kv[0]))
+        top = [[k, suppress(v)] for k, v in ranked if k not in ("其他", "無國籍")][:NAT_TOP]
+        shown = {k for k, _ in top}
+        rest = sum(v for k, v in r["by_nationality"].items() if k not in shown)
+        out[y] = {"year": int(usable[-1]), "total": r["total"], "top": top + [["其他", suppress(rest)]],
+                  "migrant_workers": suppress(r["by_occupation"].get("移工", 0))}
+    return out
+
+
+def build(res: dict[str, dict], pop: dict[str, dict], notes: dict[str, str] | None = None,
+          nat: dict[str, dict] | None = None) -> dict:
     assert_granularity("foreign_residents", "county")
     assert_granularity("foreign_by_status", "nation")
     ids = [c[1] for c in COUNTIES]
@@ -65,9 +90,11 @@ def build(res: dict[str, dict], pop: dict[str, dict], notes: dict[str, str] | No
 
     first = f"{years[0]}-01"
     monthly = [[iso, res[iso]["total"]] for iso in sorted(res) if iso >= first]
+    nationality = nationality_view(nat or {}, years)
     return {
         "source": "real",
-        "datasets": DATASETS,
+        "datasets": DATASETS + ([NAT_DATASET] if nationality else []),
+        "nationality": nationality,
         "years": [int(y) for y in years],
         "first": monthly[0][0],
         "last": monthly[-1][0],
@@ -84,7 +111,8 @@ def load(root: Path) -> dict | None:
     rd, pd = root / "data" / "residency", root / "data" / "pop"
     if not rd.is_dir() or not pd.is_dir() or not any(rd.glob("*.json")):
         return None
-    return build(_read_dir(rd), _read_dir(pd), RESIDENCY_NOTES)
+    nd = root / "data" / "nationality"
+    return build(_read_dir(rd), _read_dir(pd), RESIDENCY_NOTES, _read_dir(nd) if nd.is_dir() else None)
 
 
 def from_demo(foreign: dict, counties: list[dict]) -> dict:
@@ -101,4 +129,4 @@ def from_demo(foreign: dict, counties: list[dict]) -> dict:
         pops[ys] = {c["id"]: c["pop"] for c in counties}
     return {"source": "demo", "datasets": [], "years": [int(y) for y in years],
             "first": f"{years[0]}", "last": f"{years[-1]}", "months": {str(y): 12 for y in years},
-            "counties": out_c, "national": nat, "pop": pops, "monthly": [], "notes": {}}
+            "counties": out_c, "national": nat, "pop": pops, "monthly": [], "notes": {}, "nationality": {}}
