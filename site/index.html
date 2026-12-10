@@ -195,29 +195,47 @@ function layout(){
 function arcPath(a,b){const[x1,y1]=a,[x2,y2]=b,mx=(x1+x2)/2,my=(y1+y2)/2,dx=x2-x1,dy=y2-y1;
   return`M${x1},${y1}Q${mx-dy*.25},${my+dx*.25} ${x2},${y2}`}
 
-// ---- 鄉鎮下鑽（日夜潮汐）：縣市選取後可進入該縣市的鄉鎮市區 ----
-const hasTowns=()=>S.mode==='tide'&&D.tide.towns&&Object.keys(D.tide.towns).length>0;
+// ---- 鄉鎮下鑽：縣市選取後可進入該縣市的鄉鎮市區（日夜潮汐、國內遷徙） ----
+const pctFmt=v=>(v>=0?'+':'−')+Math.abs(v*100).toFixed(1)+'%';
+const permil=v=>(v>=0?'+':'−')+Math.abs(v).toFixed(1)+'‰';
+const tName=c=>(S.townNames&&S.townNames[c])||c;
+function townSpec(){
+  if(S.mode==='tide'&&D.tide.towns&&Object.keys(D.tide.towns).length){const TT=D.tide.towns;return{
+    val:c=>{const t=TT[c];return t&&t.day!=null&&t.night?t.day/t.night-1:null},fv:pctFmt,
+    hi:'日間人口增幅最大',lo:'日間人口減少最多',what:'顏色為平日日間相對夜間的增減',
+    tip:c=>{const t=TT[c];return t?`平日夜間 ${fmt(t.night)}<br>平日日間 ${fmt(t.day)}`:''},
+    note:(c,v)=>{const t=TT[c];return`平日夜間 ${fmt(t.night)}・日間 ${fmt(t.day)}（${pctFmt(v)}）`},
+    detail:(c,cOut)=>rows('平日旅次・依時段',['早晨','中午','午後','晚上'].map((n,i)=>[n,TT[c].trips[i]]),cOut)}}
+  const MT=S.mode==='migration'&&M().towns&&M().towns[S.year];
+  if(MT){return{
+    val:c=>{const t=MT[c];return t&&t[0]!=null&&t[1]!=null&&t[2]?(t[0]-t[1])/t[2]*1000:null},fv:permil,
+    hi:'淨遷入率最高',lo:'淨遷出率最高',what:`顏色為 ${S.year} 年每千人淨遷入（含跨縣市、縣市內跨鄉鎮、國外與初設戶籍）`,
+    tip:c=>{const t=MT[c];return t?`遷入 ${fmt(t[0])}<br>遷出 ${fmt(t[1])}<br>人口 ${fmt(t[2])}`:''},
+    note:(c,v)=>{const t=MT[c];return`${S.year} 年　遷入 ${fmt(t[0])}・遷出 ${fmt(t[1])}・每千人 ${v==null?'—':permil(v)}`},
+    detail:()=>''}}
+  return null}
+const hasTowns=()=>!!townSpec();
 async function enterTowns(cid){
   if(!townTopo)townTopo=await fetch('data/towns.json').then(r=>r.json());
   S.townFeats=topojson.feature(townTopo,townTopo.objects.towns).features
     .filter(f=>f.properties.COUNTYID===cid).map(f=>(f.id=f.properties.TOWNCODE,f))
     .sort((a,b)=>d3.geoCentroid(b)[1]-d3.geoCentroid(a)[1]);  // Tab 順序：由北到南（只排一次，重畫時不移動節點以免失去焦點）
+  S.townNames=Object.fromEntries(S.townFeats.map(f=>[f.id,f.properties.TOWNNAME]));
   S.town=cid;S.townSel=null;$('tip').style.opacity=0;draw();$('townBack')&&$('townBack').focus()}
 function exitTowns(){const c=S.town;S.town=null;S.townSel=null;S.townFeats=null;$('tip').style.opacity=0;draw();
   const p=[...document.querySelectorAll('path.county')].find(n=>n.__data__&&n.__data__.id===c);p&&p.focus()}
-function townTip(e,code){const t=D.tide.towns[code];if(!t)return;const h=`<b>${esc(t.n)}</b><br>平日夜間 ${fmt(t.night)}<br>平日日間 ${fmt(t.day)}`;
-  const el=$('tip');el.innerHTML=h;const b=$('fig').getBoundingClientRect();
+function townTip(e,code){const sp=townSpec();if(!sp)return;
+  const el=$('tip');el.innerHTML=`<b>${esc(tName(code))}</b><br>`+sp.tip(code);const b=$('fig').getBoundingClientRect();
   el.style.left=Math.min(e.clientX-b.left+14,b.width-200)+'px';el.style.top=(e.clientY-b.top+14)+'px';el.style.opacity=1}
-function drawTowns(cIn,cOut,land){
-  const TT=D.tide.towns,fs=S.townFeats,pad=Math.max(20,W*.04);
+function drawTowns(sp,cIn,cOut,land){
+  const fs=S.townFeats,pad=Math.max(20,W*.04);
   const gp=d3.geoPath(d3.geoMercator().fitExtent([[pad,pad],[W-pad,H-pad]],{type:'FeatureCollection',features:fs}));
-  const ch=c=>{const t=TT[c];return t&&t.day!=null&&t.night?t.day/t.night-1:0};
-  const mx=d3.max(fs,f=>Math.abs(ch(f.id)))||1;
-  const fillT=c=>{const v=ch(c);return d3.interpolateRgb(land,v>=0?cIn:cOut)(Math.min(1,Math.sqrt(Math.abs(v)/mx))*.85)};
+  const mx=d3.max(fs,f=>Math.abs(sp.val(f.id)||0))||1;
+  const fillT=c=>{const v=sp.val(c);return v==null?land:d3.interpolateRgb(land,v>=0?cIn:cOut)(Math.min(1,Math.sqrt(Math.abs(v)/mx))*.85)};
   const pickT=c=>{S.townSel=S.townSel===c?null:c;draw()};
   const hide=()=>$('tip').style.opacity=0;
   gTown.selectAll('path.town').data(fs,f=>f.id).join('path').attr('class','town').attr('d',gp)
-    .attr('tabindex',0).attr('role','button').attr('aria-label',f=>(TT[f.id]||{}).n||f.properties.TOWNNAME)
+    .attr('tabindex',0).attr('role','button').attr('aria-label',f=>tName(f.id))
     .attr('aria-pressed',f=>String(f.id===S.townSel)).classed('sel',f=>f.id===S.townSel)
     .attr('fill',f=>fillT(f.id)).style('fill',f=>fillT(f.id))
     .on('click',(e,f)=>pickT(f.id))
@@ -225,20 +243,19 @@ function drawTowns(cIn,cOut,land){
       else if(e.key==='Escape'){e.preventDefault();if(S.townSel){S.townSel=null;draw()}else exitTowns()}})
     .on('focus',(e,f)=>{const r=e.currentTarget.getBoundingClientRect();townTip({clientX:r.left+r.width/2,clientY:r.top+r.height/2},f.id)})
     .on('blur',hide).on('mousemove',(e,f)=>townTip(e,f.id)).on('mouseleave',hide);
-  const pct=v=>(v>=0?'+':'−')+Math.abs(v*100).toFixed(1)+'%';
-  const ranked=fs.map(f=>[(TT[f.id]||{}).n||f.properties.TOWNNAME,ch(f.id)]).sort((a,b)=>b[1]-a[1]);
+  const ranked=fs.map(f=>[tName(f.id),sp.val(f.id)]).filter(d=>d[1]!=null).sort((a,b)=>b[1]-a[1]);
   let side=`<button class="btn wide" id="townBack">← 返回縣市（Esc）</button>`;
-  if(S.townSel){const t=TT[S.townSel];$('selName').textContent=`${names[S.town]} ${t.n}`;
-    $('selNote').textContent=`平日夜間 ${fmt(t.night)}・日間 ${fmt(t.day)}（${pct(ch(S.townSel))}）`;
-    side+=rows('平日旅次・依時段',['早晨','中午','午後','晚上'].map((n,i)=>[n,t.trips[i]]),cOut)}
+  if(S.townSel){$('selName').textContent=`${names[S.town]} ${tName(S.townSel)}`;
+    $('selNote').textContent=sp.note(S.townSel,sp.val(S.townSel));side+=sp.detail(S.townSel,cOut)}
   else{$('selName').textContent=`${names[S.town]}・鄉鎮市區`;
-    $('selNote').textContent=`${fs.length} 個鄉鎮市區；顏色為平日日間相對夜間的增減`;
-    side+=rows('日間人口增幅最大',ranked.slice(0,5),cIn,pct)+rows('日間人口減少最多',ranked.slice(-5).reverse(),cOut,pct)}
+    $('selNote').textContent=`${fs.length} 個鄉鎮市區；${sp.what}`;
+    side+=rows(sp.hi,ranked.slice(0,5),cIn,sp.fv)+rows(sp.lo,ranked.slice(-5).reverse(),cOut,sp.fv)}
   return side}
 
 function draw(){
   const y=S.year,cIn=css('--in'),cOut=css('--out'),land=css('--land');
-  const inTowns=S.mode==='tide'&&S.town&&S.townFeats;
+  const tsp=S.town&&S.townFeats?townSpec():null,inTowns=!!tsp;
+  if(S.town&&!tsp){S.town=null;S.townSel=null;S.townFeats=null}  // 換到沒有鄉鎮資料的年份或模式
   for(const g of[gLand,gArc,gBub,gLbl])g.style('display',inTowns?'none':null);
   gTown.style('display',inTowns?null:'none');if(!inTowns)gTown.selectAll('*').remove();
   for(const el of document.querySelectorAll('#tideBox .seg,#tideBox .k'))el.style.display=inTowns?'none':'';
@@ -257,11 +274,12 @@ function draw(){
     if(S.sel){const id=S.sel;$('selNote').textContent=`${y} 年　遷入 ${fmt(ins[id])}・遷出 ${fmt(outs[id])}・淨 ${net(id)>0?'+':''}${fmt(net(id))}${P?`（每千人 ${per(id)>0?'+':''}${per(id).toFixed(1).replace('-','−')}）`:''}`;
       const top=Object.entries(od).map(([o,r])=>[o,r[id]]).filter(x=>x[1]!=null).sort((a,b)=>b[1]-a[1]).slice(0,6);
       const dest=Object.entries(od[id]||{}).filter(x=>x[1]!=null).sort((a,b)=>b[1]-a[1]).slice(0,6);
-      side=rows('主要來源縣市',top.map(([o,v])=>[names[o],v]),cIn)+rows('主要去向縣市',dest.map(([d,v])=>[names[d],v]),cOut)}
+      side=(hasTowns()?`<button class="btn wide" id="townBtn">看${esc(names[S.sel])}的鄉鎮市區</button>`:'')+rows('主要來源縣市',top.map(([o,v])=>[names[o],v]),cIn)+rows('主要去向縣市',dest.map(([d,v])=>[names[d],v]),cOut)}
     else{$('selNote').textContent=`${y} 年跨縣市遷徙 ${fmt(sum(ins))} 人次`;
       const ranked=Object.keys(names).map(id=>[names[id],net(id)]).sort((a,b)=>b[1]-a[1]);
       side=rows('淨流入最多',ranked.slice(0,5),cIn)+rows('淨流出最多',ranked.slice(-5).reverse().map(([n,v])=>[n,-v]),cOut)+spark(y,cIn)}
     $('rule').textContent='規則：按年加總後小於 10 的格子不公開；任一縣市只藏一格時再多藏一格；一次最多 '+D.meta.maxArcs+' 條流線。';
+    if(inTowns){side=drawTowns(tsp,cIn,cOut,land);arcs=[]}
   }else if(S.mode==='immigration'){
     const F=I().counties[y],N=I().national[y],P=I().pop[y];const rate=id=>(F[id].total||0)/P[id]*1000;
     const mx=d3.max(Object.keys(names),rate);
@@ -292,7 +310,7 @@ function draw(){
       const g=Object.keys(T).map(id=>[names[id],(T[id].day/T[id].night-1)*100]).sort((a,b)=>b[1]-a[1]);
       side=rows('日間人口增幅最大',g.slice(0,4),cIn,v=>'+'+v.toFixed(1)+'%')+rows('日間人口減少最多',g.slice(-4).reverse().map(([n,v])=>[n,-v]),cOut,v=>'−'+v.toFixed(1)+'%')}
     $('rule').textContent='資料型態：電信信令人口統計，以基地台訊號推估，不含個人資料；可下鑽到鄉鎮市區，不定期發布。';
-    if(inTowns){side=drawTowns(cIn,cOut,land);bubbles=[]}
+    if(inTowns){side=drawTowns(tsp,cIn,cOut,land);bubbles=[]}
   }
   d3.selectAll('.county').attr('fill',f=>fill(f.id)).style('fill',f=>fill(f.id));
   const w=d3.scaleSqrt().domain([0,d3.max(arcs,a=>a.v)||1]).range([.6,S.sel?7:9]);

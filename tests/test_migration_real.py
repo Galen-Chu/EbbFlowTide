@@ -1,4 +1,5 @@
 import sys
+import pytest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "pipeline"))
@@ -76,3 +77,38 @@ def test_real_build_meets_invariants():
             line = [(o, d) for o in ids if o != d]
             if all(d in od[o] for o, _d in line):
                 assert _hidden(od, line) != 1, (y, d)
+
+
+def test_town_years_sums_months_and_suppresses():
+    import migration_real as mr
+    it = {"2025-01": {"towns": {"63000010": {"in_total": 6, "out_total": 2}, "63000020": {"in_total": 100, "out_total": 80}}},
+          "2025-02": {"towns": {"63000010": {"in_total": 3, "out_total": 1}, "63000020": {"in_total": 50, "out_total": 40}}},
+          "2026-01": {"towns": {"63000010": {"in_total": 20, "out_total": 30}}}}
+    pt = {"2025-01": {"towns": {"63000010": {"people_total": 1000}, "63000020": {"people_total": 2000}}},
+          "2025-02": {"towns": {"63000010": {"people_total": 1002}, "63000020": {"people_total": 2002}}}}
+    out = mr.town_years(it, pt, ["2025", "2026"])
+    assert "2026" not in out  # 沒有人口資料的年份略過
+    assert out["2025"]["63000010"] == [None, None, 1001]  # 9、3 都小於 10
+    assert out["2025"]["63000020"] == [150, 120, 2001]
+
+
+def test_town_years_merges_split_kaohsiung_codes():
+    import migration_real as mr
+    it = {"2019-01": {"towns": {"64000051": {"in_total": 30, "out_total": 20}, "64000052": {"in_total": 40, "out_total": 10}}}}
+    pt = {"2019-01": {"towns": {"64000051": {"people_total": 1000}, "64000052": {"people_total": 3000}}}}
+    out = mr.town_years(it, pt, ["2019"])
+    assert out["2019"] == {"64000050": [70, 30, 4000]}
+
+
+def test_real_town_codes_match_boundaries_after_merge():
+    import json
+    from codes import TOWN_MERGE
+    root = Path(__file__).resolve().parents[1]
+    files = sorted((root / "data" / "inout-towns").glob("*.json")) + sorted((root / "data" / "pop-towns").glob("*.json"))
+    if not files:
+        pytest.skip("尚未補撈鄉鎮資料")
+    topo = json.loads((root / "site" / "data" / "towns.json").read_text(encoding="utf-8"))
+    atlas = {g["properties"]["TOWNCODE"] for g in topo["objects"]["towns"]["geometries"]}
+    for f in files:
+        codes = {TOWN_MERGE.get(c, c) for c in json.loads(f.read_text(encoding="utf-8"))["towns"]}
+        assert codes == atlas, (f.name, sorted(codes ^ atlas))
