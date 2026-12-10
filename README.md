@@ -19,7 +19,7 @@ Python 資料管線每月從政府開放資料更新，網站是純靜態頁面�
 | 國內遷徙：縣市間流向 | **真實**：內政部戶政司「各直轄市、縣(市)間遷徙人口數按性別分」 | 2023-08 至 2026-11；2024 年起為完整年度 | 每月 15 日自動抓取，經 PR 審核 |
 | 人口基準 | **真實**：內政部戶政司「村里戶數、單一年齡人口」（ODRP014） | 2018-01 至 2026-11，取年平均 | 每月 15 日自動抓取，經 PR 審核 |
 | 移民居留 | **真實**：內政部移民署「外來人口在臺居留人數─按區域別、性別分」（經內政部統計查詢網） | 2018 年起，每年取年底存量；當年度為最新月份 | 每月 15 日自動抓取，經 PR 審核 |
-| 日夜潮汐 | 示意（重力模型產生，非官方統計） | — | 尚未接上 |
+| 日夜潮汐 | **真實**：內政部統計處「全國各縣市電信信令人口統計資料」（夜間停留、日間活動、特定區域旅次） | 2020 年 11 月（開放資料目前只有這一期） | 每季檢查新期別，經 PR 審核 |
 | 歷史篇：原住民族的遷徙 | 規劃中 | — | — |
 
 網頁上每個模式頂端都會標明資料來源，同一個畫面不混用真實與示意數字。
@@ -55,6 +55,8 @@ pipeline/
   moi_stat.py        內政部統計查詢網擷取與探查
   fetch_residency.py 外來人口居留擷取、改制前縣市對照與總數驗證
   fetch_nationality.py 外僑居留依國籍、職業（全國、年資料）擷取與驗證
+  fetch_tide.py      電信信令人口擷取；以鄉鎮檔加總驗證所用的縣市檔版本
+  tide_real.py       data/tide、data/pop → 網站日夜潮汐層
   residency_real.py  data/residency、data/pop、data/nationality → 網站移民居留層
   demo.py            示意資料產生器（尚未接上真實資料的圖層使用）
   build.py           組合各圖層 → site/data/flows.json
@@ -63,6 +65,7 @@ data/inout/          各期各縣市遷入遷出分項（ODRP011 縣市加總）
 data/pop/            各期各縣市戶數與人口（ODRP014 縣市加總）
 data/residency/      各期各縣市外來人口居留（月底存量，含身分別與未詳）
 data/nationality/    各年全國外僑居留依國籍、職業（年底）
+data/tide/           電信信令人口各期（縣市：夜間、日間、旅次）
 tests/               pytest
 site/
   index.html         前端（D3 + TopoJSON）
@@ -131,6 +134,11 @@ cd ../site && python -m http.server  # 開 http://localhost:8000
 官方數字本身有誤時（例如 2022 年 4 月花蓮縣少約 2,000 人，全國總計與縣市加總對不上），
 在 `config.py` 的 `RESIDENCY_ERRATA` 登記：照官方原值寫入並附上 `issues`，經 review 才能加。
 
+電信信令人口由 `.github/workflows/fetch-tide.yml` 每季檢查（1、4、7、10 月 20 日）。data.gov.tw 的縣市資料集各有兩個
+109 年 11 月版本，數字不同、檔案順序也不一致；本站採用與內政部 110 年新聞稿一致的組合（臺北市平日日間 3,508,241、
+夜間 2,789,958，差 718,283），所用檔案寫在 `fetch_tide.py` 的 `SOURCES`。每次抓取都把鄉鎮檔加總回縣市比對（容許 0.1%），
+並要求全國平日夜間與日間總數相同，對不上就停止。
+
 需要的 repo 設定：**Settings → Actions → General → Workflow permissions** 勾選
 「Allow GitHub Actions to create and approve pull requests」；**Settings → General** 開啟
 「Automatically delete head branches」。
@@ -164,7 +172,9 @@ cd ../site && python -m http.server  # 開 http://localhost:8000
 
 **第三階段：日夜潮汐**
 
-- [ ] 電信信令人口接上真實資料
+- [x] 電信信令人口接上真實資料（縣市，2020 年 11 月），以鄉鎮檔加總驗證版本，並與同月戶籍人口比較
+- [ ] 取得 2023 年 11 月等較新期別（內政部已發布，但尚未上開放資料平臺；可向統計處詢問）
+- [ ] 鄉鎮層級下鑽
 - [ ] 英文版
 
 **第四階段：此刻**

@@ -1,0 +1,54 @@
+name: Fetch telecom signaling population
+
+# 電信信令人口（日夜潮汐）。官方不定期發布，每季檢查一次；資料時間換新時寫入新的期別檔並開 PR。
+# 所用的縣市檔寫在 pipeline/fetch_tide.py 的 SOURCES，換檔需經 review；鄉鎮檔加總對不上就停止。
+on:
+  schedule:
+    - cron: "23 5 20 1,4,7,10 *"   # 1、4、7、10 月 20 日 05:23 UTC（台北 13:23）
+  workflow_dispatch:
+    inputs:
+      overwrite:
+        description: "重抓已存在的期別"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: fetch-tide
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch, validate and write
+        env:
+          OVERWRITE: ${{ inputs.overwrite }}
+        run: |
+          args=()
+          if [ "$OVERWRITE" = "true" ]; then args+=(--overwrite); fi
+          python pipeline/fetch_tide.py "${args[@]}" | tee /tmp/summary.md
+      - name: Open pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p data/tide
+          if [ -z "$(git status --porcelain data/tide)" ]; then
+            echo "沒有新的期別，不開 PR"; exit 0
+          fi
+          branch="data/tide-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add data/tide
+          git commit -m "Add telecom signaling population data"
+          git push -u origin "$branch"
+          gh pr create --base main --head "$branch" --title "資料更新：電信信令人口（日夜潮汐）" --body-file /tmp/summary.md
