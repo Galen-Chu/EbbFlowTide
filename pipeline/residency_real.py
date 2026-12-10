@@ -3,9 +3,9 @@
 每一年取「居留與人口都有資料的最後一個月」：完整年度為 12 月底，當年度為最新月份。
 縣市著色用每千名戶籍人口的外來居留人數；分母是同一個月的戶籍人口。
 
-隱私：外來居留最細到縣市；身分別（外國人、大陸地區人民、香港澳門居民、無戶籍國民）
-在縣市層級套小格抑制與二維次級抑制，因為各縣市總數與全國各身分別人數都會公開。
-依國籍的細分不在這份資料裡，也只會給全國總量。
+隱私：外來居留最細到縣市，縣市只公開總數；身分別（外國人、中國大陸地區人民、
+香港澳門居民、無戶籍國民）與國籍一樣只給全國總量，避免把特定群體畫在地圖上。
+網站顯示名稱依 config.STATUS_LABELS（「大陸地區人民」顯示為「中國大陸地區人民」）。
 """
 from __future__ import annotations
 
@@ -13,8 +13,8 @@ import json
 from pathlib import Path
 
 from codes import COUNTIES
-from config import RESIDENCY_NOTES
-from privacy import protect_table, suppress
+from config import RESIDENCY_NOTES, STATUS_LABELS
+from privacy import assert_granularity, suppress
 
 STATUSES = ["外國人", "大陸地區人民", "香港澳門居民", "無戶籍國民"]
 DATASETS = [
@@ -25,11 +25,17 @@ DATASETS = [
 ]
 
 
+def label(status: str) -> str:
+    return STATUS_LABELS.get(status, status)
+
+
 def _read_dir(d: Path) -> dict[str, dict]:
     return {f.stem: json.loads(f.read_text(encoding="utf-8")) for f in sorted(d.glob("*.json"))}
 
 
 def build(res: dict[str, dict], pop: dict[str, dict], notes: dict[str, str] | None = None) -> dict:
+    assert_granularity("foreign_residents", "county")
+    assert_granularity("foreign_by_status", "nation")
     ids = [c[1] for c in COUNTIES]
     pick: dict[str, str] = {}
     for iso in sorted(set(res) & set(pop)):
@@ -42,11 +48,8 @@ def build(res: dict[str, dict], pop: dict[str, dict], notes: dict[str, str] | No
     for y in years:
         iso = pick[y]
         r, p = res[iso], pop[iso]
-        raw = {cid: dict(r["counties"][cid]["parts"]) for cid in ids}
-        parts = protect_table(raw)
-        counties[y] = {cid: {"total": suppress(r["counties"][cid]["total"]), "parts": parts[cid]}
-                       for cid in ids}
-        national[y] = {"total": r["total"], "parts": {s: r["by_status"][s] for s in STATUSES},
+        counties[y] = {cid: {"total": suppress(r["counties"][cid]["total"])} for cid in ids}
+        national[y] = {"total": r["total"], "parts": {label(s): r["by_status"][s] for s in STATUSES},
                        "unknown": r["unknown"].get("總計", 0)}
         pops[y] = {cid: p["counties"][cid]["people_total"] for cid in ids}
         months[y] = int(iso[5:])
@@ -91,11 +94,9 @@ def from_demo(foreign: dict, counties: list[dict]) -> dict:
     out_c, nat, pops = {}, {}, {}
     for y in years:
         ys = str(y)
-        raw = {cid: foreign[y][cid]["parts"] for cid in ids}
-        parts = protect_table(raw)
-        out_c[ys] = {cid: {"total": suppress(foreign[y][cid]["total"]), "parts": parts[cid]} for cid in ids}
+        out_c[ys] = {cid: {"total": suppress(foreign[y][cid]["total"])} for cid in ids}
         nat[ys] = {"total": sum(foreign[y][cid]["total"] for cid in ids),
-                   "parts": {s: sum(foreign[y][cid]["parts"][s] for cid in ids) for s in STATUSES},
+                   "parts": {label(s): sum(foreign[y][cid]["parts"][s] for cid in ids) for s in STATUSES},
                    "unknown": 0}
         pops[ys] = {c["id"]: c["pop"] for c in counties}
     return {"source": "demo", "datasets": [], "years": [int(y) for y in years],

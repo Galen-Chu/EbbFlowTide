@@ -148,9 +148,10 @@ def test_residency_build_picks_last_common_month(tmp_path):
     assert "2 月底" in out["notes"]["2026"] and out["notes"]["2025"] == "測試註記"
     assert [m for m, _ in out["monthly"]] == ["2025-11", "2025-12", "2026-01", "2026-02"]
     for y in out["counties"].values():
-        for cid, c in y.items():
-            hidden = [v for v in c["parts"].values() if v is None]
-            assert len(hidden) != 1
+        for c in y.values():
+            assert set(c) == {"total"}  # 縣市不公開身分別
+    assert "中國大陸地區人民" in out["national"]["2025"]["parts"]
+    assert "大陸地區人民" not in out["national"]["2025"]["parts"]
 
 
 def test_residency_real_data_if_present():

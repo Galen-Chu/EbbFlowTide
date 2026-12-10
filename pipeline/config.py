@@ -15,6 +15,7 @@ MAX_GRANULARITY = {
     "international_migration": "county",  # 國際遷入遷出：只到縣市
     "foreign_residents": "county",     # 外來人口居留：只到縣市
     "foreign_by_nationality": "nation",  # 依國籍細分：只給全國總量
+    "foreign_by_status": "nation",     # 依身分別（外國人、中國大陸地區人民…）細分：只給全國總量
     "overstay": "nation",              # 逾期居留：只給全國趨勢，不上地圖
     "signaling_population": "town",    # 電信信令日夜人口：鄉鎮
 }
@@ -46,6 +47,9 @@ MIGRATION_NOTES = {
     "2026": "每年 10、11 月本來就是遷徙低點，但 2026 年的 10、11 月是 2018 年以來最低，"
             "全年也比前幾年少，原因尚未確認。",
 }
+
+# 網站顯示用的身分別名稱（官方原名 → 顯示名稱）。原始期別檔保留官方名稱。
+STATUS_LABELS = {"大陸地區人民": "中國大陸地區人民"}
 
 # 外來人口居留的官方數字勘誤（經 review 才能加）。列出的期別照官方原值寫入，另附 issues；
 # 驗證只能確認「以全國數字推得該縣市的值」能讓所有總數對上；差額是否真的出在這個縣市，
