@@ -6,6 +6,7 @@
 
 ### 新增
 
+- 開放搜尋引擎收錄：移除 `noindex`，加上 description、canonical 與 Open Graph 標記
 - 移民居留圖層改用真實資料：移民署外來人口在臺居留人數（月底存量），縣市著色為每千名戶籍人口的外來居留人數，2018 年起
 - 外來人口居留每月排程與補撈（`fetch-residency.yml`），開 PR 審核；2012 年起入庫
 - 二維表次級抑制工具 `privacy.protect_table`
