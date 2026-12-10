@@ -1,0 +1,39 @@
+name: Probe MOI statistics query
+
+# 探查內政部統計查詢網的回應格式（外來人口居留等）。手動執行，或在修改相關程式的 PR 上試抓。
+on:
+  workflow_dispatch:
+    inputs:
+      funid:
+        description: "統計表代碼"
+        default: "c0930105"
+      ym:
+        description: "起始民國年月"
+        default: "11410"
+      ymt:
+        description: "結束民國年月"
+        default: "11410"
+  pull_request:
+    paths:
+      - "pipeline/moi_stat.py"
+      - "pipeline/fetch_residency.py"
+      - ".github/workflows/probe-moi.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Probe
+        env:
+          FUNID: ${{ inputs.funid || 'c0930105' }}
+          YM: ${{ inputs.ym || '11410' }}
+          YMT: ${{ inputs.ymt || '11410' }}
+        run: python pipeline/moi_stat.py probe "$FUNID" "$YM" "$YMT"
