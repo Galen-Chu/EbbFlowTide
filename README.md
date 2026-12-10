@@ -139,7 +139,8 @@ cd ../site && python -m http.server  # 開 http://localhost:8000
 - [x] 與遷入遷出表交叉比對；2025 年高峰推測與房屋稅差別稅率 2.0 有關
 - [ ] 查明 2026 年整體偏低的原因
 - [x] 遷入遷出與人口統計每月排程（`fetch-ris.yml`，首次排程執行為 2026-12-15）
-- [ ] 前端端對端測試（Playwright）、可及性檢查（axe-core）、效能檢查（Lighthouse）
+- [x] 前端端對端測試（Playwright）與可及性檢查（axe-core），CI 每個 PR 執行
+- [ ] 效能檢查（Lighthouse）；縣市目前只能用滑鼠點選，需加上鍵盤操作
 
 **第二階段：移民居留**
 
