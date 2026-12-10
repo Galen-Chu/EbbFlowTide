@@ -34,6 +34,21 @@ def test_aggregate_merges_sex_and_strips_bom():
     assert out["A"]["in_total"] == 5 and out["A"]["out_total"] == 2 and out["A"]["in_tp"] == 1
 
 
+def test_aggregate_accepts_chinese_field_names():
+    # 112 年 8 月：兩個資料集都改用中文欄位名稱
+    cn = {"statistic_yyymm": "統計年月", "district_code": "區域別代碼", "site_id": "區域別", "village": "村里名稱",
+          "in_total_m": "遷入人數_合計_男", "in_total_f": "遷入人數_合計_女",
+          "out_total_m": "遷出人數_合計_男", "out_total_f": "遷出人數_合計_女",
+          "in_tp_m": "遷入人數_自他省（市）_臺北市_男", "in_tp_f": "遷入人數_自他省（市）_臺北市_女",
+          "vlg_chg_add_m": "行政區域調整人數_增_男"}
+    rows = [{cn[k]: v for k, v in r.items()} for r in all_counties("11308", **IN_OUT)]
+    out = fetch_ris.aggregate("ODRP011", "11308", rows)
+    assert out["A"]["in_total"] == 5 and out["A"]["in_tp"] == 1
+    pop = [{"統計年月": "11308", "區域別代碼": f"{code}010001", "區域別": f"{name}某區", "村里": "某里",
+            "戶數": "10", "人口數": "30", "人口數-男": "14", "人口數-女": "16"} for code, _c, name in COUNTIES]
+    assert fetch_ris.aggregate("ODRP014", "11308", pop)["F"] == {"household_no": 10, "people_total": 30}
+
+
 def test_aggregate_keeps_only_selected_population_fields():
     rows = all_counties("11505", household_no=10, people_total=30, people_total_m=14, people_total_f=16, people_age_000_m=1)
     out = fetch_ris.aggregate("ODRP014", "11505", rows)
