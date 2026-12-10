@@ -30,7 +30,7 @@ def apply_rules(d: dict) -> dict:
     assert_granularity("foreign_by_nationality", "nation")
     assert_granularity("signaling_population", "county")
 
-    # 移民居留的抑制在 residency_real 內完成（縣市 × 身分別二維次級抑制）
+    # 移民居留在 residency_real 內處理：縣市只公開總數，身分別只給全國
     for r in d["tide"].values():
         r["night"], r["day"] = suppress(r["night"]), suppress(r["day"])
         r["trips"] = [suppress(v) for v in r["trips"]]
@@ -64,8 +64,7 @@ def main() -> None:
     supp = sum(v is None for m in migration["od"].values() for row in m.values() for v in row.values())
     print(f"wrote {OUT} ({OUT.stat().st_size / 1024:.0f} KB)")
     print(f"國內遷徙：{migration['source']}，年份 {migration['years']}，抑制格數 {supp}")
-    hid = sum(v is None for yv in immigration["counties"].values() for c in yv.values() for v in c["parts"].values())
-    print(f"移民居留：{immigration['source']}，年份 {immigration['years']}，抑制格數 {hid}")
+    print(f"移民居留：{immigration['source']}，年份 {immigration['years']}，縣市只公開總數")
 
 
 if __name__ == "__main__":

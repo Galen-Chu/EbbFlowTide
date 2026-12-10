@@ -202,7 +202,7 @@ def run(periods: list[str], out_dir: Path, overwrite: bool = False, get=None) ->
 
 
 def summary(out_dir: Path, written: list[str]) -> str:
-    lines = ["| 期別 | 全國 | 外國人 | 大陸地區人民 | 香港澳門居民 | 無戶籍國民 | 未詳 |",
+    lines = ["| 期別 | 全國 | 外國人 | 中國大陸地區人民 | 香港澳門居民 | 無戶籍國民 | 未詳 |",
              "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for iso in written:
         r = json.loads((out_dir / f"{iso}.json").read_text(encoding="utf-8"))
