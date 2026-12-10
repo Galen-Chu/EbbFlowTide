@@ -1,0 +1,195 @@
+"""戶政司村里資料 → 縣市加總，每月擷取與補撈（給 GitHub Actions 用）。
+
+    python fetch_ris.py --dataset ODRP011 --start 10701 --end 10712
+    python fetch_ris.py --dataset ODRP014                  # 排程預設：最近 3 個月中缺少的期別
+
+資料集（107 年 1 月起；更早的期別 API 回傳「查無資料」）：
+  ODRP011  現住人口遷入、遷出登記統計 → data/inout/YYYY-MM.json（所有數值欄位，男女合計）
+  ODRP014  村里戶數、單一年齡人口     → data/pop/YYYY-MM.json（戶數與人口總數）
+
+每期：抓所有分頁 → 驗證 → 依村里代碼前 5 碼加總到縣市 → 寫檔。
+任何一期驗證失敗，整批以非 0 結束且不寫檔；API 回「查無資料」視為尚未發布。
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import json
+import sys
+import time
+from collections import defaultdict
+from datetime import date, datetime, timezone
+from pathlib import Path
+from typing import Callable
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from codes import COUNTIES, NAME_OF, county_from_area_code, county_from_name, roc_yyymm_to_iso  # noqa: E402
+from fetch_od import recent_periods, roc_periods  # noqa: E402
+import ris_api  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+IDS = [cid for _, cid, _ in COUNTIES]
+ID_FIELDS = {"statistic_yyymm", "district_code", "site_id", "village"}
+
+DATASETS = {
+    "ODRP011": {
+        "out_dir": ROOT / "data" / "inout",
+        "name": "現住人口遷入、遷出登記統計表（新增區域代碼）",
+        "page": "https://data.gov.tw/dataset/77144",
+        "required": ["in_total_m", "in_total_f", "out_total_m", "out_total_f"],
+        "keep": None,  # None＝保留所有數值欄位
+    },
+    "ODRP014": {
+        "out_dir": ROOT / "data" / "pop",
+        "name": "村里戶數、單一年齡人口（新增區域代碼）",
+        "page": "https://data.gov.tw/dataset/77132",
+        "required": ["household_no", "people_total", "people_total_m", "people_total_f"],
+        "keep": ["household_no", "people_total"],
+    },
+}
+
+
+def clean(row: dict) -> dict:
+    """去掉欄位名稱前的 BOM（107 年 1 月的回應有）與空白。"""
+    return {k.replace("﻿", "").strip(): v for k, v in row.items()}
+
+
+def merge_sex(field: str) -> str:
+    """in_total_m / in_total_f → in_total；其他欄位原樣。"""
+    return field[:-2] if field.endswith(("_m", "_f")) else field
+
+
+def aggregate(dataset: str, period: str, rows: list[dict]) -> dict[str, dict[str, int]]:
+    """驗證並把村里資料加總到縣市。格式不符一律拋出例外。"""
+    cfg = DATASETS[dataset]
+    if not rows:
+        raise ValueError(f"{dataset}/{period}：沒有資料列")
+    rows = [clean(r) for r in rows]
+    missing = [f for f in ["statistic_yyymm", "district_code", "site_id", *cfg["required"]] if f not in rows[0]]
+    if missing:
+        raise ValueError(f"{dataset}/{period}：缺少欄位 {missing}；實際欄位 {list(rows[0])[:12]}…")
+    out: dict[str, dict[str, int]] = {c: defaultdict(int) for c in IDS}
+    for i, r in enumerate(rows):
+        if r["statistic_yyymm"].strip() != period:
+            raise ValueError(f"{dataset}/{period} 第 {i + 1} 筆：期別為 {r['statistic_yyymm']}")
+        c = county_from_area_code(r["district_code"])
+        if county_from_name(r["site_id"][:3]) != c:
+            raise ValueError(f"{dataset}/{period} 第 {i + 1} 筆：代碼 {r['district_code']} 與 {r['site_id']} 縣市不一致")
+        for k, v in r.items():
+            if k in ID_FIELDS:
+                continue
+            if cfg["keep"] is None:
+                key = merge_sex(k)  # 遷入遷出：男女合計
+            elif k in cfg["keep"]:
+                key = k  # 人口：只取指定的總計欄位，不合併 _m/_f，避免重複計算
+            else:
+                continue
+            try:
+                n = int(str(v).replace(",", "").strip() or 0)
+            except ValueError:
+                raise ValueError(f"{dataset}/{period} 第 {i + 1} 筆：{k}={v!r} 不是整數") from None
+            # 村里調整欄位（vlg_chg_*）可能為負；其餘不得為負
+            if n < 0 and not k.startswith("vlg_chg"):
+                raise ValueError(f"{dataset}/{period} 第 {i + 1} 筆：{k} 為負數 {n}")
+            out[c][key] += n
+    empty = [NAME_OF[c] for c in IDS if not out[c]]
+    if empty:
+        raise ValueError(f"{dataset}/{period}：這些縣市沒有任何村里資料 {empty}")
+    return {c: dict(sorted(v.items())) for c, v in out.items()}
+
+
+def process(dataset: str, period: str, out_dir: Path,
+            fetch: Callable[[str, str], list[dict]] | None = None) -> dict | None:
+    """回傳寫入的紀錄；API 查無資料時回傳 None（尚未發布）。"""
+    rows = (fetch or ris_api.fetch_all)(dataset, period)
+    if not rows:
+        return None
+    counties = aggregate(dataset, period, rows)
+    rec = {
+        "period": roc_yyymm_to_iso(period),
+        "dataset": dataset,
+        "source": DATASETS[dataset]["page"],
+        "url": ris_api.BASE.format(code=dataset, yyymm=period),
+        "records": len(rows),
+        "fetched_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "counties": counties,
+    }
+    (out_dir / f"{rec['period']}.json").write_text(json.dumps(rec, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return rec
+
+
+def summarize(dataset: str, records: list[dict], pending: list[str], skipped: list[str]) -> str:
+    lines = [f"## {DATASETS[dataset]['name']}（{dataset}）更新", ""]
+    if records:
+        if dataset == "ODRP011":
+            lines += ["| 期別 | 村里筆數 | 全國遷入 | 全國遷出 |", "| --- | ---: | ---: | ---: |"]
+            for r in records:
+                ins = sum(c.get("in_total", 0) for c in r["counties"].values())
+                outs = sum(c.get("out_total", 0) for c in r["counties"].values())
+                lines.append(f"| {r['period']} | {r['records']:,} | {ins:,} | {outs:,} |")
+        else:
+            lines += ["| 期別 | 村里筆數 | 全國人口 | 全國戶數 |", "| --- | ---: | ---: | ---: |"]
+            for r in records:
+                pop = sum(c.get("people_total", 0) for c in r["counties"].values())
+                hh = sum(c.get("household_no", 0) for c in r["counties"].values())
+                lines.append(f"| {r['period']} | {r['records']:,} | {pop:,} | {hh:,} |")
+        lines.append("")
+    if skipped:
+        lines.append(f"已存在而略過：{', '.join(skipped)}")
+    if pending:
+        lines.append(f"尚未發布（查無資料）：{', '.join(pending)}")
+    return "\n".join(lines) + "\n"
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dataset", choices=sorted(DATASETS), required=True)
+    ap.add_argument("--start")
+    ap.add_argument("--end")
+    ap.add_argument("--overwrite", action="store_true")
+    ap.add_argument("--max-periods", type=int, default=24)
+    ap.add_argument("--out-dir", type=Path)
+    ap.add_argument("--summary", type=Path)
+    a = ap.parse_args(argv)
+
+    out_dir = a.out_dir or DATASETS[a.dataset]["out_dir"]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    periods = roc_periods(a.start, a.end or a.start) if a.start else recent_periods(date.today())
+    skipped = [p for p in periods if (out_dir / f"{roc_yyymm_to_iso(p)}.json").exists() and not a.overwrite]
+    todo = [p for p in periods if p not in skipped]
+    if len(todo) > a.max_periods:
+        print(f"本次只處理前 {a.max_periods} 期，其餘 {len(todo) - a.max_periods} 期請再執行一次")
+        todo = todo[: a.max_periods]
+
+    import tempfile
+    records, pending = [], []
+    with tempfile.TemporaryDirectory() as tmp:
+        staged = Path(tmp)
+        for i, p in enumerate(todo):
+            if i:
+                time.sleep(1)
+            try:
+                rec = process(a.dataset, p, staged)
+            except Exception as e:  # noqa: BLE001
+                print(f"::error::{a.dataset}/{p} 失敗，整批不寫入：{e}")
+                return 1
+            if rec is None:
+                pending.append(p)
+            else:
+                records.append(rec)
+                print(f"{a.dataset}/{p}：{rec['records']:,} 個村里")
+        for f in staged.glob("*.json"):
+            f.replace(out_dir / f.name)
+
+    text = summarize(a.dataset, records, pending, skipped)
+    print(text)
+    if a.summary:
+        a.summary.write_text(text, encoding="utf-8")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+            fh.write(text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

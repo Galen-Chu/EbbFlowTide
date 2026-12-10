@@ -1,6 +1,6 @@
 name: Probe household-registration API
 
-# 探查戶政司 API 的回應格式。手動執行，或在修改 ris_api.py 的 PR 上自動執行。
+# 探查戶政司 API 的回應格式。手動執行，或在修改戶政 API 相關程式的 PR 上，對真實 API 試抓並加總。
 on:
   workflow_dispatch:
     inputs:
@@ -13,6 +13,7 @@ on:
   pull_request:
     paths:
       - "pipeline/ris_api.py"
+      - "pipeline/fetch_ris.py"
       - ".github/workflows/probe-ris.yml"
 
 permissions:
@@ -36,5 +37,13 @@ jobs:
       - name: Probe (PR)
         if: github.event_name == 'pull_request'
         run: |
-          python pipeline/ris_api.py probe ODRP011 10401 10612 10701 11208 11503 11505 11511
-          python pipeline/ris_api.py probe ODRP014 10401 10701 11505 11511
+          # 對真實 API 實際抓幾期並加總到縣市（不寫進 repo），確認解析程式在線上資料可用
+          python pipeline/fetch_ris.py --dataset ODRP011 --start 10701 --out-dir /tmp/inout
+          python pipeline/fetch_ris.py --dataset ODRP011 --start 11503 --out-dir /tmp/inout
+          python pipeline/fetch_ris.py --dataset ODRP014 --start 11505 --out-dir /tmp/pop
+          python - <<'PY'
+          import json, glob
+          for f in sorted(glob.glob('/tmp/inout/*.json')) + sorted(glob.glob('/tmp/pop/*.json')):
+              r = json.load(open(f))
+              print(f, r['records'], json.dumps(r['counties']['A'], ensure_ascii=False))
+          PY
