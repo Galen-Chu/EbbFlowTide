@@ -23,7 +23,8 @@ from pathlib import Path
 from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from codes import COUNTIES, NAME_OF, county_from_area_code, county_from_name, roc_yyymm_to_iso  # noqa: E402
+from codes import (COUNTIES, NAME_OF, county_from_area_code, county_from_name,  # noqa: E402
+                   normalize_area_code, roc_yyymm_to_iso)
 from fetch_od import recent_periods, roc_periods  # noqa: E402
 import ris_api  # noqa: E402
 from ris_fields import CN_TO_EN  # noqa: E402
@@ -36,6 +37,8 @@ ID_FIELDS = {"statistic_yyymm", "district_code", "site_id", "village"}
 DATASETS = {
     "ODRP011": {
         "out_dir": ROOT / "data" / "inout",
+        "town_dir": ROOT / "data" / "inout-towns",
+        "town_keep": ["in_total", "out_total"],  # 鄉鎮只留遷入、遷出總數（男女合計）
         "name": "現住人口遷入、遷出登記統計表（新增區域代碼）",
         "page": "https://data.gov.tw/dataset/77144",
         "required": ["in_total_m", "in_total_f", "out_total_m", "out_total_f"],
@@ -43,6 +46,8 @@ DATASETS = {
     },
     "ODRP014": {
         "out_dir": ROOT / "data" / "pop",
+        "town_dir": ROOT / "data" / "pop-towns",
+        "town_keep": ["people_total"],
         "name": "村里戶數、單一年齡人口（新增區域代碼）",
         "page": "https://data.gov.tw/dataset/77132",
         "required": ["household_no", "people_total", "people_total_m", "people_total_f"],
@@ -64,6 +69,21 @@ def clean(row: dict, dataset: str) -> dict:
 def merge_sex(field: str) -> str:
     """in_total_m / in_total_f → in_total；其他欄位原樣。"""
     return field[:-2] if field.endswith(("_m", "_f")) else field
+
+
+def aggregate_towns(dataset: str, rows: list[dict]) -> dict[str, dict[str, int]]:
+    """把（已驗證、已清理欄名的）村里資料加總到鄉鎮市區：8 碼代碼＝縣市 5 碼＋鄉鎮 3 碼，與地圖 TOWNCODE 相同。"""
+    keep = DATASETS[dataset]["town_keep"]
+    out: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    for r in rows:
+        code = normalize_area_code(r["district_code"])[:8]
+        for k, v in r.items():
+            if k in ID_FIELDS or merge_sex(k) not in keep:
+                continue
+            if DATASETS[dataset]["keep"] is not None and k not in keep:
+                continue  # 人口：只取總計欄，不把 _m/_f 再加一次
+            out[code][merge_sex(k)] += int(str(v).replace(",", "").strip() or 0)
+    return {c: dict(sorted(v.items())) for c, v in sorted(out.items())}
 
 
 def aggregate(dataset: str, period: str, rows: list[dict]) -> dict[str, dict[str, int]]:
@@ -106,12 +126,23 @@ def aggregate(dataset: str, period: str, rows: list[dict]) -> dict[str, dict[str
 
 
 def process(dataset: str, period: str, out_dir: Path,
-            fetch: Callable[[str, str], list[dict]] | None = None) -> dict | None:
-    """回傳寫入的紀錄；API 查無資料時回傳 None（尚未發布）。"""
+            fetch: Callable[[str, str], list[dict]] | None = None,
+            town_dir: Path | None = None) -> dict | None:
+    """回傳寫入的紀錄；API 查無資料時回傳 None（尚未發布）。給 town_dir 時另寫鄉鎮加總檔。"""
     rows = (fetch or ris_api.fetch_all)(dataset, period)
     if not rows:
         return None
     counties = aggregate(dataset, period, rows)
+    if town_dir is not None:
+        towns = aggregate_towns(dataset, [clean(r, dataset) for r in rows])
+        for key in DATASETS[dataset]["town_keep"]:
+            for c in IDS:
+                tsum = sum(t.get(key, 0) for code, t in towns.items() if county_from_area_code(code + "000") == c)
+                if tsum != counties[c].get(key, 0):
+                    raise ValueError(f"{dataset}/{period} {c} {key}：鄉鎮加總 {tsum} ≠ 縣市 {counties[c].get(key, 0)}")
+        trec = {"period": roc_yyymm_to_iso(period), "dataset": dataset, "towns": towns}
+        (town_dir / f"{trec['period']}.json").write_text(
+            json.dumps(trec, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     rec = {
         "period": roc_yyymm_to_iso(period),
         "dataset": dataset,
@@ -160,9 +191,12 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
 
     out_dir = a.out_dir or DATASETS[a.dataset]["out_dir"]
+    town_dir = (a.out_dir.parent / f"{a.out_dir.name}-towns") if a.out_dir else DATASETS[a.dataset]["town_dir"]
     out_dir.mkdir(parents=True, exist_ok=True)
+    town_dir.mkdir(parents=True, exist_ok=True)
     periods = roc_periods(a.start, a.end or a.start) if a.start else recent_periods(date.today())
-    skipped = [p for p in periods if (out_dir / f"{roc_yyymm_to_iso(p)}.json").exists() and not a.overwrite]
+    done = lambda p: all((d / f"{roc_yyymm_to_iso(p)}.json").exists() for d in (out_dir, town_dir))  # noqa: E731
+    skipped = [p for p in periods if done(p) and not a.overwrite]
     todo = [p for p in periods if p not in skipped]
     if len(todo) > a.max_periods:
         print(f"本次只處理前 {a.max_periods} 期，其餘 {len(todo) - a.max_periods} 期請再執行一次")
@@ -172,11 +206,13 @@ def main(argv: list[str] | None = None) -> int:
     records, pending = [], []
     with tempfile.TemporaryDirectory() as tmp:
         staged = Path(tmp)
+        staged_towns = staged / "towns"
+        staged_towns.mkdir()
         for i, p in enumerate(todo):
             if i:
                 time.sleep(1)
             try:
-                rec = process(a.dataset, p, staged)
+                rec = process(a.dataset, p, staged, town_dir=staged_towns)
             except Exception as e:  # noqa: BLE001
                 print(f"::error::{a.dataset}/{p} 失敗，整批不寫入：{e}")
                 return 1
@@ -186,7 +222,11 @@ def main(argv: list[str] | None = None) -> int:
                 records.append(rec)
                 print(f"{a.dataset}/{p}：{rec['records']:,} 個村里")
         for f in staged.glob("*.json"):
-            f.replace(out_dir / f.name)
+            dest = out_dir / f.name
+            if a.overwrite or not dest.exists():  # 只補鄉鎮檔時不改動既有縣市檔
+                f.replace(dest)
+        for f in staged_towns.glob("*.json"):
+            f.replace(town_dir / f.name)
 
     text = summarize(a.dataset, records, pending, skipped)
     print(text)

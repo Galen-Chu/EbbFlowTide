@@ -106,3 +106,35 @@ def test_main_one_bad_period_writes_nothing(tmp_path, monkeypatch):
     out = tmp_path / "inout"
     assert fetch_ris.main(["--dataset", "ODRP011", "--start", "11505", "--end", "11506", "--out-dir", str(out)]) == 1
     assert not list(out.glob("*.json"))
+
+
+def test_main_writes_town_files_and_backfills_towns_only(tmp_path, monkeypatch):
+    def fake_fetch(code, ym):
+        extra = [village(ym, "63000020002", "臺北市另區", in_total_m=4, in_total_f=4, out_total_m=2, out_total_f=0)]
+        return all_counties(ym, extra=extra, **IN_OUT)
+    monkeypatch.setattr(fetch_ris.ris_api, "fetch_all", fake_fetch)
+    monkeypatch.setattr(fetch_ris.time, "sleep", lambda s: None)
+    out = tmp_path / "inout"
+    assert fetch_ris.main(["--dataset", "ODRP011", "--start", "11505", "--out-dir", str(out)]) == 0
+    towns = json.loads((tmp_path / "inout-towns" / "2026-05.json").read_text(encoding="utf-8"))["towns"]
+    assert towns["63000010"] == {"in_total": 5, "out_total": 2}
+    assert towns["63000020"] == {"in_total": 8, "out_total": 2}
+    assert len(towns) == 23  # 每縣市一個鄉鎮，臺北市兩個
+    # 縣市檔已存在、鄉鎮檔不見時：只補鄉鎮檔，不改縣市檔
+    county = out / "2026-05.json"
+    before = county.read_text(encoding="utf-8")
+    (tmp_path / "inout-towns" / "2026-05.json").unlink()
+    assert fetch_ris.main(["--dataset", "ODRP011", "--start", "11505", "--out-dir", str(out)]) == 0
+    assert (tmp_path / "inout-towns" / "2026-05.json").exists()
+    assert county.read_text(encoding="utf-8") == before
+
+
+def test_population_towns_do_not_double_count_sex(tmp_path, monkeypatch):
+    def fake_fetch(code, ym):
+        return all_counties(ym, household_no=3, people_total=10, people_total_m=6, people_total_f=4)
+    monkeypatch.setattr(fetch_ris.ris_api, "fetch_all", fake_fetch)
+    monkeypatch.setattr(fetch_ris.time, "sleep", lambda s: None)
+    out = tmp_path / "pop"
+    assert fetch_ris.main(["--dataset", "ODRP014", "--start", "11505", "--out-dir", str(out)]) == 0
+    towns = json.loads((tmp_path / "pop-towns" / "2026-05.json").read_text(encoding="utf-8"))["towns"]
+    assert towns["63000010"] == {"people_total": 10}
