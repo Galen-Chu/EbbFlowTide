@@ -37,6 +37,18 @@ def get_bytes(url: str, retries: int = 3, timeout: int = 60) -> tuple[bytes, str
     raise RuntimeError("unreachable")
 
 
+def probe_json(funid: str, ym: str, ymt: str) -> None:
+    import json
+    url = query_url({**RESIDENCY, "funid": funid}, ym, ymt, outmode="8")
+    print(f"===== JSON {ym}-{ymt}\n{url}")
+    doc = json.loads(get_bytes(url)[0].decode("utf-8-sig"))
+    for k, v in doc.items():
+        if k == "orgdata":
+            print("orgdata: len", len(v), "first", v[:4], "last", v[-2:])
+        else:
+            print(k, ":", json.dumps(v, ensure_ascii=False)[:600])
+
+
 def probe(funid: str, ym: str, ymt: str) -> None:
     params = {**RESIDENCY, "funid": funid}
     for outmode in ("12", "8", "0"):
@@ -61,7 +73,9 @@ def probe(funid: str, ym: str, ymt: str) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) >= 5 and sys.argv[1] == "probe":
+    if len(sys.argv) >= 5 and sys.argv[1] == "probe-json":
+        probe_json(sys.argv[2], sys.argv[3], sys.argv[4])
+    elif len(sys.argv) >= 5 and sys.argv[1] == "probe":
         probe(sys.argv[2], sys.argv[3], sys.argv[4])
     else:
         print(__doc__)

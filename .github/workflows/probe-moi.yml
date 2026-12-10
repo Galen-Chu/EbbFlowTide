@@ -36,4 +36,11 @@ jobs:
           FUNID: ${{ inputs.funid || 'c0930105' }}
           YM: ${{ inputs.ym || '11410' }}
           YMT: ${{ inputs.ymt || '11410' }}
-        run: python pipeline/moi_stat.py probe "$FUNID" "$YM" "$YMT"
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            python pipeline/moi_stat.py probe "$FUNID" "$YM" "$YMT"
+          else
+            python pipeline/moi_stat.py probe-json c0930105 11410 11512
+            python pipeline/moi_stat.py probe-json c0930105 10101 10103
+            python pipeline/moi_stat.py probe-json c0930105 10312 10312
+          fi
