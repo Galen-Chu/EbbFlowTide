@@ -135,3 +135,31 @@ def test_accessibility(page):
     bad = [(v["id"], v["impact"], len(v["nodes"])) for v in res["violations"]
            if v["impact"] in ("serious", "critical")]
     assert bad == [], bad
+
+
+def test_keyboard_select_county(page):
+    page.click("#t-migration")
+    counties = page.locator("path.county")
+    assert counties.first.get_attribute("tabindex") == "0"
+    counties.first.focus()
+    first = page.evaluate("document.activeElement.getAttribute('aria-label')")
+    page.keyboard.press("Tab")
+    second = page.evaluate("document.activeElement.getAttribute('aria-label')")
+    assert first and second and first != second
+    page.keyboard.press("Enter")
+    assert page.inner_text("#selName") == second
+    assert page.evaluate("document.activeElement.getAttribute('aria-pressed')") == "true"
+    assert page.evaluate("document.getElementById('tip').style.opacity") == "1"
+    page.keyboard.press("Escape")
+    assert page.inner_text("#selName") == "全台"
+    page.keyboard.press(" ")
+    assert page.inner_text("#selName") == second
+    assert page.errors == []
+
+
+def test_tab_order_north_to_south(page):
+    ys = page.evaluate("""()=>[...document.querySelectorAll('path.county')].slice(0,20)
+        .map(p=>{const b=p.getBoundingClientRect();return b.top+b.height/2})""")
+    # 本島縣市大致由北到南（容許相鄰縣市中心點的小幅交錯）
+    assert ys[0] < ys[-1]
+    assert sum(b < a - 40 for a, b in zip(ys, ys[1:])) == 0

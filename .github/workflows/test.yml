@@ -41,3 +41,21 @@ jobs:
         env:
           AXE_PATH: /tmp/axe/node_modules/axe-core/axe.min.js
         run: pytest -q tests/e2e
+      - name: Lighthouse
+        run: |
+          npm install --no-save --prefix /tmp/lh lighthouse@12.3.0
+          (cd site && python -m http.server 8000 >/dev/null 2>&1 &)
+          sleep 2
+          export CHROME_PATH=$(python -c "from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()")
+          /tmp/lh/node_modules/.bin/lighthouse http://127.0.0.1:8000/index.html --quiet \
+            --chrome-flags="--headless=new --no-sandbox" \
+            --only-categories=performance,accessibility,best-practices \
+            --output=json --output=html --output-path=/tmp/lighthouse
+          python tests/e2e/lighthouse_check.py /tmp/lighthouse.report.json
+      - name: Upload Lighthouse report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse
+          path: /tmp/lighthouse.report.*
+          if-no-files-found: ignore

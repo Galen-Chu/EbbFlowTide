@@ -36,6 +36,7 @@ h2{font-size:22px;margin:0 0 10px;font-weight:700}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%}
 .county{fill:var(--land);stroke:var(--edge);stroke-width:.8;cursor:pointer;transition:fill .5s}
 .county.sel{stroke:var(--ink);stroke-width:1.6}
+.county:focus{outline:none}.county:focus-visible{stroke:var(--in);stroke-width:2.6}
 .arc{fill:none;stroke-linecap:round;stroke-dasharray:2 7;animation:flow 1.4s linear infinite;opacity:.85}
 @keyframes flow{to{stroke-dashoffset:-9}}
 .bubble{transition:r .9s cubic-bezier(.3,.7,.2,1),fill .9s;stroke:var(--bg);stroke-width:1}
@@ -78,7 +79,7 @@ code{font-size:13px;overflow-wrap:anywhere}
 </div></header>
 
 <main class="band" style="padding-top:0"><div class="wrap main">
-  <div class="fig" id="fig"><div class="load" id="load">載入地圖與資料…</div><svg id="map" role="img" aria-label="台灣縣市人口流動地圖"></svg><div class="tip" id="tip"></div></div>
+  <div class="fig" id="fig"><div class="load" id="load">載入地圖與資料…</div><svg id="map" role="group" aria-label="台灣縣市人口流動地圖：用 Tab 鍵依北到南移動縣市，Enter 或空白鍵聚焦，Esc 取消"></svg><div class="tip" id="tip"></div></div>
   <aside class="panel" aria-label="控制面板">
     <div class="tabs" role="tablist">
       <button role="tab" id="t-migration" aria-selected="true">國內遷徙</button>
@@ -94,7 +95,7 @@ code{font-size:13px;overflow-wrap:anywhere}
       <div class="seg"><button class="btn" id="night" aria-pressed="true">夜間停留</button><button class="btn" id="day" aria-pressed="false">日間活動</button></div>
     </div>
     <div id="legend" class="legend"></div>
-    <div><p class="sel-name" id="selName">全台</p><p class="note" id="selNote">點地圖上的縣市可聚焦</p></div>
+    <div><p class="sel-name" id="selName">全台</p><p class="note" id="selNote" aria-live="polite">點地圖上的縣市可聚焦</p></div>
     <div id="side"></div>
     <p class="note" id="rule"></p>
   </aside>
@@ -128,7 +129,7 @@ const yearsOf=m=>m==='migration'?M().years:D.years;
 function flowsOf(y){return{od:M().od[y],ins:M().ins[y],outs:M().outs[y]}}
 function sourceHtml(){
   const real=S.mode==='migration'&&D.meta.layers.migration==='real';
-  if(real){const ds=M().datasets;return{cls:'real',html:`真實資料｜${esc(ds[0].agency)}：${ds.map(d=>`<a href="${esc(d.url)}">${esc(d.name)}</a>`).join('、')}（${esc(M().first)} 至 ${esc(M().last)}）`}}
+  if(real){const ds=M().datasets||[M().dataset];return{cls:'real',html:`真實資料｜${esc(ds[0].agency)}：${ds.map(d=>`<a href="${esc(d.url)}">${esc(d.name)}</a>`).join('、')}（${esc(M().first)} 至 ${esc(M().last)}）`}}
   return{cls:'demo',html:'示意資料｜由重力模型產生，用來驗證介面，非官方統計'}}
 function spark(y,cIn){
   const ms=M().monthly;if(!ms.length)return'';
@@ -158,9 +159,21 @@ function layout(){
     cent[f.id]=c}
   gLand.selectAll('rect.inset').data(Object.entries(boxes)).join('rect').attr('class','inset')
     .attr('x',d=>d[1][0]).attr('y',d=>d[1][1]).attr('width',bw).attr('height',bh).attr('rx',6);
+  const pick=id=>{S.sel=S.sel===id?null:id;draw()};
+  const hideTip=()=>$('tip').style.opacity=0;
+  // Tab 順序：本島由北到南，離島放最後
+  const order=f=>(boxes[f.id]?1e4:0)+cent[f.id][1];
   gLand.selectAll('path.county').data(feats,f=>f.id).join('path').attr('class','county').attr('d',f=>paths[f.id](f))
-    .on('click',(e,f)=>{S.sel=S.sel===f.id?null:f.id;draw()})
-    .on('mousemove',(e,f)=>tip(e,f.id)).on('mouseleave',()=>$('tip').style.opacity=0);
+    .attr('tabindex',0).attr('role','button').attr('aria-label',f=>names[f.id])
+    .sort((a,b)=>order(a)-order(b))
+    .on('click',(e,f)=>pick(f.id))
+    .on('keydown',(e,f)=>{
+      if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(f.id)}
+      else if(e.key==='Escape'&&S.sel){e.preventDefault();S.sel=null;draw()}})
+    .on('focus',(e,f)=>{const r=e.currentTarget.getBoundingClientRect();
+      tip({clientX:r.left+r.width/2,clientY:r.top+r.height/2},f.id)})
+    .on('blur',hideTip)
+    .on('mousemove',(e,f)=>tip(e,f.id)).on('mouseleave',hideTip);
   gLbl.selectAll('text').data(feats,f=>f.id).join('text').attr('class','lbl').attr('text-anchor','middle')
     .attr('x',f=>cent[f.id][0]).attr('y',f=>'WZ'.includes(f.id)?cent[f.id][1]+bh/2+16:cent[f.id][1]+4+({I:-9,Q:9,O:-6,A:-8}[f.id]||0))
     .text(f=>W<520&&!'AEBHDF'.includes(f.id)?'':names[f.id]);
@@ -171,7 +184,7 @@ function arcPath(a,b){const[x1,y1]=a,[x2,y2]=b,mx=(x1+x2)/2,my=(y1+y2)/2,dx=x2-x
 
 function draw(){
   const y=S.year,cIn=css('--in'),cOut=css('--out'),land=css('--land');
-  d3.selectAll('.county').classed('sel',f=>f.id===S.sel);
+  d3.selectAll('.county').classed('sel',f=>f.id===S.sel).attr('aria-pressed',f=>String(f.id===S.sel));
   $('selName').textContent=S.sel?names[S.sel]:'全台';
   let arcs=[],fill=()=>land,side='',legend='',bubbles=[];
   if(S.mode==='migration'){
