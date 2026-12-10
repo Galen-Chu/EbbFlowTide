@@ -17,4 +17,27 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pytest==8.3.4
-      - run: pytest -q
+      - run: pytest -q --ignore=tests/e2e
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install browser and axe-core
+        run: |
+          pip install pytest==8.3.4 playwright==1.49.1
+          python -m playwright install --with-deps chromium
+          npm install --no-save --prefix /tmp/axe axe-core@4.10.2
+      - name: Build site data
+        run: python build.py --demo
+        working-directory: pipeline
+      - name: End-to-end and accessibility tests
+        env:
+          AXE_PATH: /tmp/axe/node_modules/axe-core/axe.min.js
+        run: pytest -q tests/e2e
