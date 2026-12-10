@@ -74,7 +74,7 @@ code{font-size:13px;overflow-wrap:anywhere}
 <header class="band"><div class="wrap">
   <h1>Ebb &amp; Flow</h1>
   <p class="sub">A Tidal Island Atlas　島流：人往哪裡去</p>
-  <p class="lede">台灣人口流動的互動地圖。國內遷徙使用內政部戶政司的真實統計（2023 年 8 月起）；移民居留與日夜潮汐仍是示意資料，各模式都會標明來源。點縣市看它的流入與流出，拖時間軸看逐年變化。</p>
+  <p class="lede">台灣人口流動的互動地圖。國內遷徙使用內政部戶政司的真實統計（2018 年起）；移民居留與日夜潮汐仍是示意資料，各模式都會標明來源。點縣市看它的流入與流出，拖時間軸看逐年變化。</p>
 </div></header>
 
 <main class="band" style="padding-top:0"><div class="wrap main">
@@ -101,13 +101,13 @@ code{font-size:13px;overflow-wrap:anywhere}
 </div></main>
 
 <section class="band"><div class="wrap cols">
-  <div><h2>資料怎麼來</h2><p>GitHub Actions 每月從政府資料開放平臺下載縣市間遷徙統計，驗證格式後按年加總、套用隱私規則，再產生網站讀取的 <code>flows.json</code>。網站是純靜態頁面，沒有後端、沒有登入、不收集使用者位置。</p></div>
+  <div><h2>資料怎麼來</h2><p>GitHub Actions 每月從內政部戶政司下載遷入遷出、縣市間遷徙與人口統計，驗證格式後按年加總、套用隱私規則，再產生網站讀取的 <code>flows.json</code>。網站是純靜態頁面，沒有後端、沒有登入、不收集使用者位置。</p></div>
   <div><h2>寫在程式裡的隱私規則</h2><ul>
     <li>按年加總後，小於 10 的格子一律不公開，顯示為「&lt;10」</li>
     <li>任一縣市只藏了一格時再多藏一格，防止用遷入遷出總數相減推回</li>
     <li>移民居留最細到縣市；國籍細分只給全國總量</li>
     <li>逾期居留不上地圖；地圖一次最多畫 40 條流線</li></ul></div>
-  <div><h2>資料來源</h2><p>國內遷徙（真實）：內政部戶政司「各直轄市、縣(市)間遷徙人口數按性別分」，依政府資料開放授權條款第 1 版使用。移民居留、日夜潮汐（示意，尚未接上）：預計使用移民署外來人口居留統計、內政部電信信令人口統計。地圖邊界：taiwan-atlas（內政部縣市界）。</p></div>
+  <div><h2>資料來源</h2><p>國內遷徙（真實）：內政部戶政司「現住人口遷入、遷出登記統計」（2018 年起）、「各直轄市、縣(市)間遷徙人口數按性別分」（2023 年 8 月起）與「村里戶數、單一年齡人口」，依政府資料開放授權條款第 1 版使用。移民居留、日夜潮汐（示意，尚未接上）：預計使用移民署外來人口居留統計、內政部電信信令人口統計。地圖邊界：taiwan-atlas（內政部縣市界）。</p></div>
 </div></section>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
@@ -128,7 +128,7 @@ const yearsOf=m=>m==='migration'?M().years:D.years;
 function flowsOf(y){return{od:M().od[y],ins:M().ins[y],outs:M().outs[y]}}
 function sourceHtml(){
   const real=S.mode==='migration'&&D.meta.layers.migration==='real';
-  if(real){const ds=M().dataset;return{cls:'real',html:`真實資料｜${esc(ds.agency)}・<a href="${esc(ds.url)}">${esc(ds.name)}</a>（${esc(M().first)} 至 ${esc(M().last)}）`}}
+  if(real){const ds=M().datasets;return{cls:'real',html:`真實資料｜${esc(ds[0].agency)}：${ds.map(d=>`<a href="${esc(d.url)}">${esc(d.name)}</a>`).join('、')}（${esc(M().first)} 至 ${esc(M().last)}）`}}
   return{cls:'demo',html:'示意資料｜由重力模型產生，用來驗證介面，非官方統計'}}
 function spark(y,cIn){
   const ms=M().monthly;if(!ms.length)return'';
@@ -176,17 +176,18 @@ function draw(){
   let arcs=[],fill=()=>land,side='',legend='',bubbles=[];
   if(S.mode==='migration'){
     const{od,ins,outs}=flowsOf(y);const net=id=>(ins[id]||0)-(outs[id]||0);
-    const mx=d3.max(Object.keys(names),id=>Math.abs(net(id)))||1;
-    fill=id=>{const r=net(id)/mx;return d3.interpolateRgb(land,r>0?cIn:cOut)(Math.min(1,Math.sqrt(Math.abs(r)))*.75)};
+    const P=M().pop&&M().pop[y],per=id=>P?net(id)/P[id]*1000:net(id);
+    const mx=d3.max(Object.keys(names),id=>Math.abs(per(id)))||1;
+    fill=id=>{const r=per(id)/mx;return d3.interpolateRgb(land,r>0?cIn:cOut)(Math.min(1,Math.sqrt(Math.abs(r)))*.75)};
     for(const o in od)for(const d in od[o]){const v=od[o][d];if(v==null)continue;
       if(S.sel&&o!==S.sel&&d!==S.sel)continue;arcs.push({o,d,v})}
     arcs.sort((a,b)=>b.v-a.v);arcs=arcs.slice(0,S.sel?24:D.meta.maxArcs);
-    legend=`<span><i style="background:${cIn}"></i>流入／淨流入</span><span><i style="background:${cOut}"></i>流出／淨流出</span><span>縣市顏色：淨遷徙人數</span>`;
-    if(S.sel){const id=S.sel;$('selNote').textContent=`${y} 年　遷入 ${fmt(ins[id])}・遷出 ${fmt(outs[id])}・淨 ${net(id)>0?'+':''}${fmt(net(id))}`;
+    legend=`<span><i style="background:${cIn}"></i>流入／淨流入</span><span><i style="background:${cOut}"></i>流出／淨流出</span><span>縣市顏色：${P?'每千人淨遷徙':'淨遷徙人數'}</span>`;
+    if(S.sel){const id=S.sel;$('selNote').textContent=`${y} 年　遷入 ${fmt(ins[id])}・遷出 ${fmt(outs[id])}・淨 ${net(id)>0?'+':''}${fmt(net(id))}${P?`（每千人 ${per(id)>0?'+':''}${per(id).toFixed(1).replace('-','−')}）`:''}`;
       const top=Object.entries(od).map(([o,r])=>[o,r[id]]).filter(x=>x[1]!=null).sort((a,b)=>b[1]-a[1]).slice(0,6);
       const dest=Object.entries(od[id]||{}).filter(x=>x[1]!=null).sort((a,b)=>b[1]-a[1]).slice(0,6);
       side=rows('主要來源縣市',top.map(([o,v])=>[names[o],v]),cIn)+rows('主要去向縣市',dest.map(([d,v])=>[names[d],v]),cOut)}
-    else{const n=M().months[y];$('selNote').textContent=`${y} 年${n<12?`（${n} 個月）`:''}跨縣市遷徙 ${fmt(sum(ins))} 人次`;
+    else{$('selNote').textContent=`${y} 年跨縣市遷徙 ${fmt(sum(ins))} 人次`;
       const ranked=Object.keys(names).map(id=>[names[id],net(id)]).sort((a,b)=>b[1]-a[1]);
       side=rows('淨流入最多',ranked.slice(0,5),cIn)+rows('淨流出最多',ranked.slice(-5).reverse().map(([n,v])=>[n,-v]),cOut)+spark(y,cIn)}
     $('rule').textContent='規則：按年加總後小於 10 的格子不公開；任一縣市只藏一格時再多藏一格；一次最多 '+D.meta.maxArcs+' 條流線。';
@@ -223,7 +224,11 @@ function draw(){
   $('legend').innerHTML=legend;$('side').innerHTML=side;
   $('yr').textContent=y;$('yearBox').hidden=S.mode==='tide';$('tideBox').hidden=S.mode!=='tide';
   const src=sourceHtml();$('src').className='src '+src.cls;$('src').innerHTML=src.html;
-  const note=S.mode==='migration'?M().notes[y]:null;$('yrNote').hidden=!note;$('yrNote').textContent=note||'';
+  let note=null;if(S.mode==='migration'){const parts=[];
+    if(M().scope&&M().scope[y]==='municipal')parts.push('這一年的流線只顯示與六都相關的流向（遷入遷出統計只拆到六都；完整縣市流向自 2024 年起）。');
+    if(M().months[y]<12)parts.push(`只有 ${M().months[y]} 個月的資料。`);
+    if(M().notes[y])parts.push(M().notes[y]);note=parts.join(' ')||null}
+  $('yrNote').hidden=!note;$('yrNote').textContent=note||'';
   const sp=$('spark');if(sp)sp.onclick=e=>{const t=e.target.closest('rect');if(t){S.yearOf.migration=S.year=+t.dataset.y;$('slider').value=S.year;draw()}};
   for(const m of['migration','immigration','tide'])$('t-'+m).setAttribute('aria-selected',S.mode===m)}
 
@@ -231,7 +236,7 @@ function rows(title,data,color,f=fmt){const mx=d3.max(data,d=>Math.abs(d[1]||0))
   return`<div><p class="k">${esc(title)}</p><div class="rows">${data.map(([n,v])=>`<div class="row"><span>${esc(n)}</span><span class="bar" style="width:${v==null?2:Math.max(2,Math.abs(v)/mx*100)}%;background:${color}"></span><span class="v">${esc(v==null?'<10':f(v))}</span></div>`).join('')}</div></div>`}
 
 function tip(e,id){const t=$('tip'),y=S.year;let h=`<b>${esc(names[id])}</b><br>`;
-  if(S.mode==='migration'){const{ins,outs}=flowsOf(y);h+=`遷入 ${fmt(ins[id])}<br>遷出 ${fmt(outs[id])}`}
+  if(S.mode==='migration'){const{ins,outs}=flowsOf(y),n=(ins[id]||0)-(outs[id]||0),P=M().pop&&M().pop[y];h+=`遷入 ${fmt(ins[id])}<br>遷出 ${fmt(outs[id])}<br>淨 ${n>0?'+':''}${fmt(n)}${P?`（每千人 ${(n/P[id]*1000).toFixed(1).replace('-','−')}）`:''}`}
   else if(S.mode==='immigration')h+=`外來人口居留 ${fmt(D.foreign[y][id].total)}`;
   else h+=`夜間 ${fmt(D.tide[id].night)}<br>日間 ${fmt(D.tide[id].day)}`;
   t.innerHTML=h;const b=$('fig').getBoundingClientRect();

@@ -35,31 +35,40 @@ def check_differencing(total: int | None, parts: list[int | None]) -> bool:
 
 
 def protect_od(raw: dict[str, dict[str, int]], ids: list[str],
-               threshold: int = SMALL_CELL_THRESHOLD) -> dict[str, dict[str, int | None]]:
+               threshold: int = SMALL_CELL_THRESHOLD,
+               known: set[tuple[str, str]] | None = None) -> dict[str, dict[str, int | None]]:
     """OD 矩陣的小格抑制加上次級抑制。
 
     網站會公開各縣市遷入、遷出總數，若某列（或某欄）只藏了一格，
     用總數減掉其餘可見格就能推回被藏的值。所以只要某列或某欄恰好藏一格，
     就再藏起該列（欄）中原始值最小的可見格，重複到沒有這種列或欄為止。
+
+    known：只有部分流向已知時（2023 年以前只有與六都相關的流向），傳入已知的 (起點, 終點)。
+    未知的格子不輸出；只有「所有格子都已知」的列或欄才可能被總數推回，次級抑制只看這些列或欄。
     """
-    out = {o: {d: (raw.get(o, {}).get(d, 0) if raw.get(o, {}).get(d, 0) >= threshold else None)
-               for d in ids if d != o} for o in ids}
+    pairs = {(o, d) for o in ids for d in ids if o != d}
+    cells = pairs if known is None else pairs & known
 
     def val(o: str, d: str) -> int:
         return raw.get(o, {}).get(d, 0)
 
+    out: dict[str, dict[str, int | None]] = {o: {} for o in ids}
+    for o, d in cells:
+        out[o][d] = val(o, d) if val(o, d) >= threshold else None
+
+    lines = [[(o, d) for d in ids if d != o] for o in ids] + [[(o, d) for o in ids if o != d] for d in ids]
+    lines = [line for line in lines if all(c in cells for c in line)]
     changed = True
     while changed:
         changed = False
-        lines = [[(o, d) for d in ids if d != o] for o in ids] + [[(o, d) for o in ids if o != d] for d in ids]
-        for cells in lines:
-            hidden = [c for c in cells if out[c[0]][c[1]] is None]
-            visible = [c for c in cells if out[c[0]][c[1]] is not None]
+        for line in lines:
+            hidden = [c for c in line if out[c[0]][c[1]] is None]
+            visible = [c for c in line if out[c[0]][c[1]] is not None]
             if len(hidden) == 1 and visible:
                 o, d = min(visible, key=lambda c: val(*c))
                 out[o][d] = None
                 changed = True
-    return out
+    return {o: dict(sorted(r.items())) for o, r in out.items()}
 
 
 def protect_breakdown(total: int, parts: dict[str, int]) -> dict[str, int | None]:
