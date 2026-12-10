@@ -17,6 +17,7 @@ from pathlib import Path
 import demo
 import migration_real
 import residency_real
+import tide_real
 from config import LICENSE_NOTE, MAX_ARCS_PER_VIEW, SMALL_CELL_THRESHOLD
 from privacy import assert_granularity, suppress
 
@@ -31,9 +32,7 @@ def apply_rules(d: dict) -> dict:
     assert_granularity("signaling_population", "county")
 
     # 移民居留在 residency_real 內處理：縣市只公開總數，身分別只給全國
-    for r in d["tide"].values():
-        r["night"], r["day"] = suppress(r["night"]), suppress(r["day"])
-        r["trips"] = [suppress(v) for v in r["trips"]]
+    # 日夜潮汐在 tide_real 內套小格抑制
     return d
 
 
@@ -51,9 +50,10 @@ def main() -> None:
     immigration = residency_real.load(ROOT) or residency_real.from_demo(data["foreign"], data["counties"])
     del data["foreign"], data["nationality"]
     data["immigration"] = immigration
+    data["tide"] = tide_real.load(ROOT) or tide_real.from_demo(data["tide"])
     data = apply_rules(data)
     data["meta"] = {
-        "layers": {"migration": migration["source"], "immigration": immigration["source"], "tide": "demo"},
+        "layers": {"migration": migration["source"], "immigration": immigration["source"], "tide": data["tide"]["source"]},
         "built": date.today().isoformat(),
         "license": LICENSE_NOTE,
         "smallCell": SMALL_CELL_THRESHOLD,
@@ -65,6 +65,7 @@ def main() -> None:
     print(f"wrote {OUT} ({OUT.stat().st_size / 1024:.0f} KB)")
     print(f"國內遷徙：{migration['source']}，年份 {migration['years']}，抑制格數 {supp}")
     print(f"移民居留：{immigration['source']}，年份 {immigration['years']}，縣市只公開總數")
+    print(f"日夜潮汐：{data['tide']['source']}，資料時點 {data['tide']['period']}")
 
 
 if __name__ == "__main__":

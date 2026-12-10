@@ -22,4 +22,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Probe
-        run: python pipeline/probe_tide.py
+        run: |
+          python pipeline/probe_tide.py
+          python pipeline/fetch_tide.py --out-dir /tmp/tide
+          python -c "import json,glob; r=json.load(open(sorted(glob.glob('/tmp/tide/*.json'))[-1])); print(r['period'], {k: r['counties'][k] for k in 'AFH'})"

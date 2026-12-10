@@ -180,3 +180,20 @@ def test_immigration_timeline_and_totals(page):
     page.keyboard.press("Enter")
     assert "每千人" in page.inner_text("#selNote")
     assert page.errors == []
+
+
+def test_tide_mode(page):
+    t = flows()["tide"]
+    page.click("#t-tide")
+    assert page.is_hidden("#yearBox") and page.is_visible("#tideBox")
+    if t["source"] == "real":
+        assert t["period"][:4] in page.inner_text("#tideNote")
+    page.click("#day")
+    assert page.get_attribute("#day", "aria-pressed") == "true"
+    page.locator("path.county").first.focus()
+    page.keyboard.press("Enter")
+    note = page.inner_text("#selNote")
+    assert "夜間" in note and "日間" in note
+    if t["source"] == "real":
+        assert "戶籍" in note
+    assert page.errors == []

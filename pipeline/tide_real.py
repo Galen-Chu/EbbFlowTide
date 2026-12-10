@@ -1,0 +1,52 @@
+"""data/tide（電信信令人口）＋ data/pop（同月戶籍人口）→ 網站日夜潮汐層。
+
+使用最新一期：夜間停留、日間活動取平日數字；旅次取平日早晨、中午、午後、晚上。
+同月戶籍人口用來比較「實際夜間停留」與「戶籍登記」的差距。縣市層級，數字都很大，
+仍照規則套小格抑制。
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from privacy import assert_granularity, suppress
+
+DATASETS = [
+    {"name": "全國各縣市電信信令人口統計資料（夜間停留、日間活動、特定區域旅次）", "agency": "內政部統計處",
+     "url": "https://data.gov.tw/dataset/160179"},
+]
+TRIPS = ["morning", "midday", "afternoon", "evening"]
+
+
+def build(rec: dict, pop: dict | None = None) -> dict:
+    assert_granularity("signaling_population", "county")
+    counties = {}
+    for cid, c in rec["counties"].items():
+        counties[cid] = {
+            "night": suppress(c["night_work"]), "day": suppress(c["day_work"]),
+            "night_weekend": suppress(c["night_weekend"]), "day_weekend": suppress(c["day_weekend"]),
+            "trips": [suppress(c[f"trips_{t}_work"]) for t in TRIPS],
+            "registered": pop["counties"][cid]["people_total"] if pop else None,
+        }
+    p = rec["period"]
+    return {"source": "real", "datasets": DATASETS, "period": p, "first": p, "last": p,
+            "registered_period": p if pop else None, "counties": counties}
+
+
+def load(root: Path) -> dict | None:
+    files = sorted((root / "data" / "tide").glob("*.json"))
+    if not files:
+        return None
+    rec = json.loads(files[-1].read_text(encoding="utf-8"))
+    pf = root / "data" / "pop" / f"{rec['period']}.json"
+    pop = json.loads(pf.read_text(encoding="utf-8")) if pf.exists() else None
+    return build(rec, pop)
+
+
+def from_demo(tide: dict) -> dict:
+    counties = {cid: {"night": suppress(t["night"]), "day": suppress(t["day"]),
+                      "night_weekend": None, "day_weekend": None,
+                      "trips": [suppress(v) for v in t["trips"]], "registered": None}
+                for cid, t in tide.items()}
+    return {"source": "demo", "datasets": [], "period": None, "first": "", "last": "",
+            "registered_period": None, "counties": counties}
