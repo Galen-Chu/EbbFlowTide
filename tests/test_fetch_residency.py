@@ -20,8 +20,16 @@ AREAS = (["區域別總計", "新北市", "臺北縣", "臺北市", "桃園市",
          + ["未詳"])
 
 
-def make_doc(months: list[str], seed: int = 1, unknown: int = 0, old_taoyuan: bool = False) -> dict:
-    """依官方結構產生一致的 JSON：col=[身分別, 區域, 性別]，orgdata[欄][列]。"""
+OLD = {"臺北縣", "桃園縣(103年改制前)", "臺中市(99年改制前)", "臺中縣", "臺南市(99年改制前)", "臺南縣",
+       "高雄市(99年改制前)", "高雄縣"}
+
+
+def make_doc(months: list[str], seed: int = 1, unknown: int = 0, taoyuan: str = "") -> dict:
+    """依官方結構產生一致的 JSON：col=[身分別, 區域, 性別]，orgdata[欄][列]。
+
+    taoyuan="dup"：改制前桃園縣欄與桃園市欄數字相同（官方 101–103 年的實際情形）；
+    taoyuan="old"：只有改制前欄位有數字，現行欄為 0。全國總計只算一次。
+    """
     rnd = random.Random(seed)
     rows = [["114年", ""]] + [[f"{m[:3]}年 {int(m[3:])}月", ""] for m in months]
     # base[status][area] per month
@@ -31,13 +39,15 @@ def make_doc(months: list[str], seed: int = 1, unknown: int = 0, old_taoyuan: bo
             for a in AREAS[1:]:
                 if a == "未詳":
                     v = unknown
-                elif "改制前" in a or a in {"臺北縣", "臺中縣", "臺南縣", "高雄縣"}:
-                    v = rnd.randint(100, 900) if (old_taoyuan and a.startswith("桃園縣")) else 0
-                elif a == "桃園市" and old_taoyuan:
+                elif a in OLD:
                     v = 0
                 else:
                     v = rnd.randint(0, 3000) if s != "外國人" else rnd.randint(500, 90000)
                 vals[(mi, s, a)] = v
+            if taoyuan == "dup":
+                vals[(mi, s, "桃園縣(103年改制前)")] = vals[(mi, s, "桃園市")]
+            elif taoyuan == "old":
+                vals[(mi, s, "桃園縣(103年改制前)")], vals[(mi, s, "桃園市")] = vals[(mi, s, "桃園市")], 0
     cols, data = [], []
     for s in ["總計"] + STATUSES:
         for a in AREAS:
@@ -45,7 +55,8 @@ def make_doc(months: list[str], seed: int = 1, unknown: int = 0, old_taoyuan: bo
                 series = []
                 for mi in range(len(months)):
                     ss = STATUSES if s == "總計" else [s]
-                    aa = AREAS[1:] if a == "區域別總計" else [a]
+                    aa = [x for x in AREAS[1:] if x not in OLD or (taoyuan == "old" and x.startswith("桃園縣"))] \
+                        if a == "區域別總計" else [a]
                     v = sum(vals[(mi, x, y)] for x in ss for y in aa)
                     series.append(v if sex == "性別總計" else v // 2)
                 cols.append([s, a, sex])
@@ -54,14 +65,15 @@ def make_doc(months: list[str], seed: int = 1, unknown: int = 0, old_taoyuan: bo
 
 
 def test_parse_merges_old_names_and_validates():
-    doc = make_doc(["11411", "11412"], old_taoyuan=True, unknown=3)
-    recs = fr.parse(doc)
-    assert sorted(recs) == ["11411", "11412"]
-    r = recs["11412"]
-    assert set(r["counties"]) == {c[1] for c in COUNTIES}
-    assert r["counties"]["H"]["total"] > 0  # 桃園縣（改制前）併入桃園市
-    assert r["unknown"]["總計"] == 3 * len(STATUSES)
-    assert sum(c["total"] for c in r["counties"].values()) + r["unknown"]["總計"] == r["total"]
+    for mode in ("dup", "old", ""):
+        doc = make_doc(["11411", "11412"], taoyuan=mode, unknown=3)
+        recs = fr.parse(doc)  # 驗證會擋下重複計算
+        assert sorted(recs) == ["11411", "11412"]
+        r = recs["11412"]
+        assert set(r["counties"]) == {c[1] for c in COUNTIES}
+        assert r["counties"]["H"]["total"] > 0
+        assert r["unknown"]["總計"] == 3 * len(STATUSES)
+        assert sum(c["total"] for c in r["counties"].values()) + r["unknown"]["總計"] == r["total"]
 
 
 def test_parse_rejects_inconsistent_totals():

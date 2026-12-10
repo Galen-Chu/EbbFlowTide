@@ -8,8 +8,10 @@
 回應 JSON 的 col 為 [身分別, 區域, 性別]，row 為統計期，orgdata[欄][列] 為數值。
 年列（如「114年」）是年底存量，與 12 月相同，這裡只取月列。
 
-區域欄含改制前的名稱（臺北縣、桃園縣、99 年改制前的臺中市等），一律併入現行縣市；
-「未詳」不屬於任何縣市，另外記錄，用來驗證總數。
+區域欄含改制前的名稱（臺北縣、桃園縣、99 年改制前的臺中市等）。實測 101 到 103 年
+「桃園縣(103年改制前)」與「桃園市」兩欄數字完全相同（已回溯到現行縣市），所以不能相加：
+一律以現行名稱欄為準，只有現行名稱欄為 0 時才改用改制前欄位的最大值。
+總數驗證會擋下任何重複或遺漏。「未詳」不屬於任何縣市，另外記錄，用來驗證總數。
 """
 from __future__ import annotations
 
@@ -42,8 +44,12 @@ class ResidencyError(ValueError):
     pass
 
 
+def is_current_name(area: str) -> bool:
+    return "改制前" not in area and area not in ALIASES and area not in {"臺中縣", "臺南縣", "高雄縣", "桃園縣"}
+
+
 def area_to_county(area: str) -> str:
-    """區域欄名稱 → 地圖縣市代碼；改制前名稱併入現行縣市。"""
+    """區域欄名稱 → 地圖縣市代碼；改制前名稱對應到現行縣市。"""
     name = re.sub(r"\(.*?改制前\)", "", area).strip()
     name = ALIASES.get(name, name)
     if name == "臺中縣":
@@ -76,6 +82,7 @@ def parse(doc: dict) -> dict[str, dict]:
         rec = {"total": None, "unknown": {}, "by_status": {},
                "counties": {cid: {"total": 0, "parts": {s: 0 for s in STATUSES}} for cid in ids}}
         seen_counties: set[str] = set()
+        variants: dict[tuple[str, str], list[tuple[bool, int]]] = {}
         for ci, (status, area, sex) in enumerate(cols):
             if sex != SEX_TOTAL:
                 continue
@@ -97,11 +104,16 @@ def parse(doc: dict) -> dict[str, dict]:
                 except (KeyError, ValueError) as e:
                     raise ResidencyError(f"無法對照的區域：{area}") from e
                 seen_counties.add(cid)
-                c = rec["counties"][cid]
-                if status == TOTAL:
-                    c["total"] += v
-                else:
-                    c["parts"][status] += v
+                variants.setdefault((cid, status), []).append((is_current_name(area), v))
+        for (cid, status), vs in variants.items():
+            current = [v for cur, v in vs if cur]
+            old = [v for cur, v in vs if not cur]
+            v = current[0] if current and current[0] > 0 else max(old, default=0)
+            c = rec["counties"][cid]
+            if status == TOTAL:
+                c["total"] = v
+            else:
+                c["parts"][status] = v
         if missing := set(ids) - seen_counties:
             raise ResidencyError(f"{period} 缺少縣市欄：{sorted(missing)}")
         validate(period, rec)
