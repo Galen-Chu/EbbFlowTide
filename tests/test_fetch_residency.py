@@ -162,3 +162,22 @@ def test_residency_real_data_if_present():
         n = out["national"][str(y)]
         assert n["total"] == sum(n["parts"].values())
         assert sum(c["total"] or 0 for c in out["counties"][str(y)].values()) + n["unknown"] == n["total"]
+
+
+def test_erratum_keeps_official_values_and_records_issue():
+    doc = make_doc(["11104"])
+    i = next(i for i, c in enumerate(doc["col"]) if c == ["總計", "花蓮縣", "性別總計"])
+    j = next(i for i, c in enumerate(doc["col"]) if c == ["外國人", "花蓮縣", "性別總計"])
+    for k in (i, j):
+        doc["orgdata"][k] = [v - 200 for v in doc["orgdata"][k]]  # 官方縣市欄少 200 人
+    with pytest.raises(fr.ResidencyError):
+        fr.parse(doc, errata={})
+    errata = {"11104": {"county": "U", "note": "測試"}}
+    r = fr.parse(doc, errata=errata)["11104"]
+    assert r["issues"][0]["implied"]["total"] - r["counties"]["U"]["total"] == 200
+    assert r["counties"]["U"]["total"] == r["issues"][0]["official"]["total"]  # 官方原值不改
+
+
+def test_erratum_must_be_removed_when_data_is_fixed():
+    with pytest.raises(fr.ResidencyError):
+        fr.parse(make_doc(["11104"]), errata={"11104": {"county": "U", "note": "已修正"}})

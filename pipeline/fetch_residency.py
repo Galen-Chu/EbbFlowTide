@@ -24,6 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from codes import COUNTIES, county_from_name, roc_yyymm_to_iso  # noqa: E402
+from config import RESIDENCY_ERRATA  # noqa: E402
 from fetch_od import recent_periods, roc_periods  # noqa: E402
 import moi_stat  # noqa: E402
 
@@ -63,7 +64,7 @@ def area_to_county(area: str) -> str:
     return county_from_name(name)
 
 
-def parse(doc: dict) -> dict[str, dict]:
+def parse(doc: dict, errata: dict[str, dict] | None = None) -> dict[str, dict]:
     """回應 JSON → {民國年月: {"total", "unknown", "by_status", "counties"}}。"""
     cols, rows, data = doc.get("col"), doc.get("row"), doc.get("orgdata")
     if not (cols and rows and data) or len(cols) != len(data):
@@ -116,15 +117,39 @@ def parse(doc: dict) -> dict[str, dict]:
                 c["parts"][status] = v
         if missing := set(ids) - seen_counties:
             raise ResidencyError(f"{period} 缺少縣市欄：{sorted(missing)}")
-        validate(period, rec)
+        validate(period, rec, (RESIDENCY_ERRATA if errata is None else errata).get(period))
         out[period] = rec
     return out
 
 
-def validate(period: str, rec: dict) -> None:
-    """總數必須能互相對上：縣市加總＋未詳＝全國；各縣市身分別加總＝該縣市總數。"""
+def implied(rec: dict, cid: str) -> dict:
+    """由全國數字減去其他縣市與未詳，推得某縣市「應有」的總數與身分別人數。"""
+    others = [c for k, c in rec["counties"].items() if k != cid]
+    total = rec["total"] - sum(c["total"] for c in others) - rec["unknown"].get(TOTAL, 0)
+    parts = {s: rec["by_status"][s] - sum(c["parts"][s] for c in others) - rec["unknown"].get(s, 0)
+             for s in STATUSES}
+    return {"total": total, "parts": parts}
+
+
+def validate(period: str, rec: dict, erratum: dict | None = None) -> None:
+    """總數必須能互相對上：縣市加總＋未詳＝全國；各縣市身分別加總＝該縣市總數。
+
+    erratum：已知官方某縣市數字有誤的期別。確認差額只在該縣市（以全國數字推得的值
+    為正且身分別加總一致）後，照官方原值保留，另記 issues。
+    """
     if rec["total"] is None or set(rec["by_status"]) != set(STATUSES):
         raise ResidencyError(f"{period} 缺少全國總計或身分別總計")
+    if erratum:
+        cid = erratum["county"]
+        imp = implied(rec, cid)
+        if imp["total"] <= 0 or any(v < 0 for v in imp["parts"].values()) \
+                or sum(imp["parts"].values()) != imp["total"]:
+            raise ResidencyError(f"{period} 勘誤所列的 {cid} 無法解釋差額")
+        if imp == {"total": rec["counties"][cid]["total"], "parts": rec["counties"][cid]["parts"]}:
+            raise ResidencyError(f"{period} 已無差額，請從 RESIDENCY_ERRATA 移除")
+        rec["issues"] = [{"county": cid, "official": rec["counties"][cid], "implied": imp,
+                          "note": erratum["note"]}]
+        return
     unknown_total = rec["unknown"].get(TOTAL, 0)
     county_sum = sum(c["total"] for c in rec["counties"].values())
     if county_sum + unknown_total != rec["total"]:

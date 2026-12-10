@@ -53,6 +53,8 @@ def build(res: dict[str, dict], pop: dict[str, dict], notes: dict[str, str] | No
         parts_note = []
         if months[y] < 12:
             parts_note.append(f"{y} 年為 {months[y]} 月底的人數（最新一期）。")
+        for issue in r.get("issues", []):
+            parts_note.append(f"官方資料疑有錯誤：{issue['note']}")
         if (notes or {}).get(y):
             parts_note.append(notes[y])
         if parts_note:

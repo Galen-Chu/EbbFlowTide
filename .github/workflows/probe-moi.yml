@@ -40,6 +40,7 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             python pipeline/moi_stat.py probe "$FUNID" "$YM" "$YMT"
           else
+            python pipeline/fetch_residency.py --start 11103 --end 11105 --out-dir /tmp/res
             # 對真實資料實際抓幾段並驗證（不寫進 repo）：改制前（101、103 年）與最新期別
             python pipeline/fetch_residency.py --start 10101 --end 10103 --out-dir /tmp/res
             python pipeline/fetch_residency.py --start 10311 --end 10312 --out-dir /tmp/res

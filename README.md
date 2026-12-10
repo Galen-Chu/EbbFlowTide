@@ -126,6 +126,8 @@ cd ../site && python -m http.server  # 開 http://localhost:8000
 外來人口居留由 `.github/workflows/fetch-residency.yml` 每月 15 日抓最近 6 個月中缺少的期別（官方約落後 2 到 3 個月），
 手動補撈用 **Actions → Fetch foreign residents → Run workflow**，資料自 `10101` 起，一次查詢一個民國年。
 101 到 103 年「桃園縣(103年改制前)」與「桃園市」兩欄數字相同，程式以現行縣市欄為準，總數驗證會擋下重複計算。
+官方數字本身有誤時（例如 2022 年 4 月花蓮縣少約 2,000 人，全國總計與縣市加總對不上），
+在 `config.py` 的 `RESIDENCY_ERRATA` 登記：照官方原值寫入並附上 `issues`，經 review 才能加。
 
 需要的 repo 設定：**Settings → Actions → General → Workflow permissions** 勾選
 「Allow GitHub Actions to create and approve pull requests」；**Settings → General** 開啟
