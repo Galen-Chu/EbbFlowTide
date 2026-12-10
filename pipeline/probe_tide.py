@@ -44,6 +44,17 @@ def main(ids: list[str]) -> None:
                 print("  |", ln[:300])
             infos = sorted({ln.split(",")[-1] for ln in lines[1:] if ln})
             print("  last-column values:", infos[:10])
+            # 各數值欄的全國加總（跳過第二列中文標題），用來判斷不同版本如何配對
+            import csv, io
+            rows = list(csv.reader(io.StringIO(text)))
+            head, data = rows[0], [r for r in rows[1:] if r and r[0][:1].isdigit()]
+            sums = {}
+            for j, h in enumerate(head):
+                try:
+                    sums[h] = round(sum(float(r[j]) for r in data))
+                except ValueError:
+                    pass
+            print("  rows:", len(data), "sums:", {k: v for k, v in sums.items() if not k.endswith("ID") and "代碼" not in k})
 
 
 if __name__ == "__main__":
