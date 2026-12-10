@@ -49,6 +49,17 @@ def probe_json(funid: str, ym: str, ymt: str) -> None:
             print(k, ":", json.dumps(v, ensure_ascii=False)[:600])
 
 
+def probe_areas(ym: str, ymt: str) -> None:
+    """印出各區域「總計／性別總計」在每個統計期的數值，用來檢查改制前欄位。"""
+    import json
+    url = query_url(RESIDENCY, ym, ymt, outmode="8")
+    doc = json.loads(get_bytes(url)[0].decode("utf-8-sig"))
+    print("rows:", [r[0] for r in doc["row"]])
+    for ci, (status, area, sex) in enumerate(doc["col"]):
+        if sex == "性別總計" and status in ("總計", "外國人"):
+            print(status, area, doc["orgdata"][ci])
+
+
 def probe(funid: str, ym: str, ymt: str) -> None:
     params = {**RESIDENCY, "funid": funid}
     for outmode in ("12", "8", "0"):
@@ -73,7 +84,9 @@ def probe(funid: str, ym: str, ymt: str) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) >= 5 and sys.argv[1] == "probe-json":
+    if len(sys.argv) >= 4 and sys.argv[1] == "probe-areas":
+        probe_areas(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) >= 5 and sys.argv[1] == "probe-json":
         probe_json(sys.argv[2], sys.argv[3], sys.argv[4])
     elif len(sys.argv) >= 5 and sys.argv[1] == "probe":
         probe(sys.argv[2], sys.argv[3], sys.argv[4])
