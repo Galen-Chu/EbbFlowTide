@@ -25,7 +25,7 @@ def query_url(params: dict, ym: str, ymt: str, **override) -> str:
     return f"{BASE}?{urlencode(q, safe=',')}"
 
 
-def get_bytes(url: str, retries: int = 3, timeout: int = 60) -> tuple[bytes, str]:
+def get_bytes(url: str, retries: int = 4, timeout: int = 120) -> tuple[bytes, str]:
     for i in range(retries):
         try:
             with urlopen(Request(url, headers=UA), timeout=timeout) as r:
