@@ -23,6 +23,14 @@ BY_NAME = {name: cid for _, cid, name in COUNTIES}
 NAME_OF = {cid: name for _, cid, name in COUNTIES}
 
 
+# 戶政統計的鄉鎮代碼曾把同一行政區按戶政事務所拆成兩碼；2020 年 3 月起才與地圖 TOWNCODE 一致。
+# 期別檔保留官方代碼，建置網站時才併回現行行政區。
+TOWN_MERGE = {
+    "64000051": "64000050", "64000052": "64000050",  # 高雄市三民區（2020 年 2 月以前分兩碼）
+    "64000121": "64000120", "64000122": "64000120",  # 高雄市鳳山區（同上）
+}
+
+
 def normalize_name(name: str) -> str:
     """統一「台／臺」並去除空白。"""
     return name.strip().replace("台", "臺")

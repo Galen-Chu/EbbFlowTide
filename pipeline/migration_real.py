@@ -27,7 +27,7 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
-from codes import COUNTIES
+from codes import COUNTIES, TOWN_MERGE
 from config import MIGRATION_NOTES
 from crosscheck import FROM, cross_in, cross_out
 from od_loader import by_year
@@ -58,6 +58,7 @@ def town_years(inout_t: dict[str, dict], pop_t: dict[str, dict], years: list[str
 
     遷入、遷出為當年各月 in_total、out_total 的加總（含跨縣市、縣市內跨鄉鎮、國外與初設戶籍），
     小於 10 的不公開；人口為當年各月人口的平均。只用鄉鎮遷入遷出與人口都有的月份。
+    舊代碼依 TOWN_MERGE 併回現行行政區（兩半之間的遷徙會同時算進遷入與遷出，淨遷入不受影響）。
     """
     assert_granularity("domestic_migration", "town")
     out = {}
@@ -68,10 +69,14 @@ def town_years(inout_t: dict[str, dict], pop_t: dict[str, dict], years: list[str
         ins, outs, pops = defaultdict(int), defaultdict(int), defaultdict(list)
         for m in months:
             for code, t in inout_t[m]["towns"].items():
+                code = TOWN_MERGE.get(code, code)
                 ins[code] += t.get("in_total", 0)
                 outs[code] += t.get("out_total", 0)
+            month_pop: dict[str, int] = defaultdict(int)
             for code, t in pop_t[m]["towns"].items():
-                pops[code].append(t["people_total"])
+                month_pop[TOWN_MERGE.get(code, code)] += t["people_total"]
+            for code, v in month_pop.items():
+                pops[code].append(v)
         out[y] = {code: [suppress(ins[code]), suppress(outs[code]), round(sum(p) / len(p))]
                   for code, p in sorted(pops.items()) if code in ins}
     return out
