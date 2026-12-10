@@ -43,6 +43,10 @@ h2{font-size:22px;margin:0 0 10px;font-weight:700}
 .county{fill:var(--land);stroke:var(--edge);stroke-width:.8;cursor:pointer;transition:fill .5s}
 .county.sel{stroke:var(--ink);stroke-width:1.6}
 .county:focus{outline:none}.county:focus-visible{stroke:var(--in);stroke-width:2.6}
+.town{stroke:var(--edge);stroke-width:.6;cursor:pointer;transition:fill .4s}
+.town.sel{stroke:var(--ink);stroke-width:1.8}
+.town:focus{outline:none}.town:focus-visible{stroke:var(--in);stroke-width:2.6}
+.btn.wide{width:100%;margin:4px 0 12px}
 .arc{fill:none;stroke-linecap:round;stroke-dasharray:2 7;animation:flow 1.4s linear infinite;opacity:.85}
 @keyframes flow{to{stroke-dashoffset:-9}}
 .bubble{transition:r .9s cubic-bezier(.3,.7,.2,1),fill .9s;stroke:var(--bg);stroke-width:1}
@@ -127,8 +131,8 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const fmt=v=>v==null?'<10':(v<0?'−':'')+Math.abs(Math.round(v)).toLocaleString('zh-TW');
 const probe=document.createElement('i');probe.style.display='none';document.body.append(probe);
 const css=n=>{probe.style.color=`var(${n})`;return getComputedStyle(probe).color};
-const S={mode:'migration',year:0,yearOf:{},sel:null,tide:'night',timer:null};
-let D,feats,cent={},names={},pops={},svg,gLand,gArc,gBub,gLbl,W=0,H=0;
+const S={mode:'migration',year:0,yearOf:{},sel:null,tide:'night',timer:null,town:null,townSel:null,townFeats:null};
+let D,feats,cent={},names={},pops={},svg,gLand,gArc,gBub,gLbl,gTown,W=0,H=0,townTopo=null;
 
 const sum=o=>Object.values(o||{}).reduce((a,v)=>a+(v||0),0);
 const M=()=>D.migration,I=()=>D.immigration;
@@ -168,7 +172,7 @@ function layout(){
     cent[f.id]=c}
   gLand.selectAll('rect.inset').data(Object.entries(boxes)).join('rect').attr('class','inset')
     .attr('x',d=>d[1][0]).attr('y',d=>d[1][1]).attr('width',bw).attr('height',bh).attr('rx',6);
-  const pick=id=>{S.sel=S.sel===id?null:id;draw()};
+  const pick=id=>{S.sel=S.sel===id?null:id;S.town=null;draw()};
   const hideTip=()=>$('tip').style.opacity=0;
   // Tab 順序：本島由北到南，離島放最後
   const order=f=>(boxes[f.id]?1e4:0)+cent[f.id][1];
@@ -191,8 +195,53 @@ function layout(){
 function arcPath(a,b){const[x1,y1]=a,[x2,y2]=b,mx=(x1+x2)/2,my=(y1+y2)/2,dx=x2-x1,dy=y2-y1;
   return`M${x1},${y1}Q${mx-dy*.25},${my+dx*.25} ${x2},${y2}`}
 
+// ---- 鄉鎮下鑽（日夜潮汐）：縣市選取後可進入該縣市的鄉鎮市區 ----
+const hasTowns=()=>S.mode==='tide'&&D.tide.towns&&Object.keys(D.tide.towns).length>0;
+async function enterTowns(cid){
+  if(!townTopo)townTopo=await fetch('data/towns.json').then(r=>r.json());
+  S.townFeats=topojson.feature(townTopo,townTopo.objects.towns).features
+    .filter(f=>f.properties.COUNTYID===cid).map(f=>(f.id=f.properties.TOWNCODE,f))
+    .sort((a,b)=>d3.geoCentroid(b)[1]-d3.geoCentroid(a)[1]);  // Tab 順序：由北到南（只排一次，重畫時不移動節點以免失去焦點）
+  S.town=cid;S.townSel=null;$('tip').style.opacity=0;draw();$('townBack')&&$('townBack').focus()}
+function exitTowns(){const c=S.town;S.town=null;S.townSel=null;S.townFeats=null;$('tip').style.opacity=0;draw();
+  const p=[...document.querySelectorAll('path.county')].find(n=>n.__data__&&n.__data__.id===c);p&&p.focus()}
+function townTip(e,code){const t=D.tide.towns[code];if(!t)return;const h=`<b>${esc(t.n)}</b><br>平日夜間 ${fmt(t.night)}<br>平日日間 ${fmt(t.day)}`;
+  const el=$('tip');el.innerHTML=h;const b=$('fig').getBoundingClientRect();
+  el.style.left=Math.min(e.clientX-b.left+14,b.width-200)+'px';el.style.top=(e.clientY-b.top+14)+'px';el.style.opacity=1}
+function drawTowns(cIn,cOut,land){
+  const TT=D.tide.towns,fs=S.townFeats,pad=Math.max(20,W*.04);
+  const gp=d3.geoPath(d3.geoMercator().fitExtent([[pad,pad],[W-pad,H-pad]],{type:'FeatureCollection',features:fs}));
+  const ch=c=>{const t=TT[c];return t&&t.day!=null&&t.night?t.day/t.night-1:0};
+  const mx=d3.max(fs,f=>Math.abs(ch(f.id)))||1;
+  const fillT=c=>{const v=ch(c);return d3.interpolateRgb(land,v>=0?cIn:cOut)(Math.min(1,Math.sqrt(Math.abs(v)/mx))*.85)};
+  const pickT=c=>{S.townSel=S.townSel===c?null:c;draw()};
+  const hide=()=>$('tip').style.opacity=0;
+  gTown.selectAll('path.town').data(fs,f=>f.id).join('path').attr('class','town').attr('d',gp)
+    .attr('tabindex',0).attr('role','button').attr('aria-label',f=>(TT[f.id]||{}).n||f.properties.TOWNNAME)
+    .attr('aria-pressed',f=>String(f.id===S.townSel)).classed('sel',f=>f.id===S.townSel)
+    .attr('fill',f=>fillT(f.id)).style('fill',f=>fillT(f.id))
+    .on('click',(e,f)=>pickT(f.id))
+    .on('keydown',(e,f)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pickT(f.id)}
+      else if(e.key==='Escape'){e.preventDefault();if(S.townSel){S.townSel=null;draw()}else exitTowns()}})
+    .on('focus',(e,f)=>{const r=e.currentTarget.getBoundingClientRect();townTip({clientX:r.left+r.width/2,clientY:r.top+r.height/2},f.id)})
+    .on('blur',hide).on('mousemove',(e,f)=>townTip(e,f.id)).on('mouseleave',hide);
+  const pct=v=>(v>=0?'+':'−')+Math.abs(v*100).toFixed(1)+'%';
+  const ranked=fs.map(f=>[(TT[f.id]||{}).n||f.properties.TOWNNAME,ch(f.id)]).sort((a,b)=>b[1]-a[1]);
+  let side=`<button class="btn wide" id="townBack">← 返回縣市（Esc）</button>`;
+  if(S.townSel){const t=TT[S.townSel];$('selName').textContent=`${names[S.town]} ${t.n}`;
+    $('selNote').textContent=`平日夜間 ${fmt(t.night)}・日間 ${fmt(t.day)}（${pct(ch(S.townSel))}）`;
+    side+=rows('平日旅次・依時段',['早晨','中午','午後','晚上'].map((n,i)=>[n,t.trips[i]]),cOut)}
+  else{$('selName').textContent=`${names[S.town]}・鄉鎮市區`;
+    $('selNote').textContent=`${fs.length} 個鄉鎮市區；顏色為平日日間相對夜間的增減`;
+    side+=rows('日間人口增幅最大',ranked.slice(0,5),cIn,pct)+rows('日間人口減少最多',ranked.slice(-5).reverse(),cOut,pct)}
+  return side}
+
 function draw(){
   const y=S.year,cIn=css('--in'),cOut=css('--out'),land=css('--land');
+  const inTowns=S.mode==='tide'&&S.town&&S.townFeats;
+  for(const g of[gLand,gArc,gBub,gLbl])g.style('display',inTowns?'none':null);
+  gTown.style('display',inTowns?null:'none');if(!inTowns)gTown.selectAll('*').remove();
+  for(const el of document.querySelectorAll('#tideBox .seg,#tideBox .k'))el.style.display=inTowns?'none':'';
   d3.selectAll('.county').classed('sel',f=>f.id===S.sel).attr('aria-pressed',f=>String(f.id===S.sel));
   $('selName').textContent=S.sel?names[S.sel]:'全台';
   let arcs=[],fill=()=>land,side='',legend='',bubbles=[];
@@ -237,11 +286,13 @@ function draw(){
     legend=`<span><i style="background:${cIn}"></i>白天人變多</span><span><i style="background:${cOut}"></i>白天人變少</span>`;
     if(S.sel){const t=T[S.sel];$('selNote').textContent=`平日夜間 ${fmt(t.night)}・日間 ${fmt(t.day)}（${t.day>=t.night?'+':''}${pct(t.day,t.night)}%）`+
         (t.registered?`；戶籍 ${fmt(t.registered)}，夜間比戶籍${t.night>=t.registered?'多':'少'} ${fmt(Math.abs(t.night-t.registered))}`:'');
-      side=rows('平日旅次・依時段',['早晨','中午','午後','晚上'].map((n,i)=>[n,t.trips[i]]),cOut)}
+      side=(hasTowns()?`<button class="btn wide" id="townBtn">看${esc(names[S.sel])}的鄉鎮市區</button>`:'')+
+        rows('平日旅次・依時段',['早晨','中午','午後','晚上'].map((n,i)=>[n,t.trips[i]]),cOut)}
     else{$('selNote').textContent=k==='day'?'白天：人往都市核心集中':'夜間：人回到住的地方';
       const g=Object.keys(T).map(id=>[names[id],(T[id].day/T[id].night-1)*100]).sort((a,b)=>b[1]-a[1]);
       side=rows('日間人口增幅最大',g.slice(0,4),cIn,v=>'+'+v.toFixed(1)+'%')+rows('日間人口減少最多',g.slice(-4).reverse().map(([n,v])=>[n,-v]),cOut,v=>'−'+v.toFixed(1)+'%')}
-    $('rule').textContent='資料型態：電信信令人口統計，以基地台訊號推估，不含個人資料；最細到縣市顯示，不定期發布。';
+    $('rule').textContent='資料型態：電信信令人口統計，以基地台訊號推估，不含個人資料；可下鑽到鄉鎮市區，不定期發布。';
+    if(inTowns){side=drawTowns(cIn,cOut,land);bubbles=[]}
   }
   d3.selectAll('.county').attr('fill',f=>fill(f.id)).style('fill',f=>fill(f.id));
   const w=d3.scaleSqrt().domain([0,d3.max(arcs,a=>a.v)||1]).range([.6,S.sel?7:9]);
@@ -252,6 +303,8 @@ function draw(){
     .attr('cx',b=>cent[b.id][0]).attr('cy',b=>cent[b.id][1]).attr('r',b=>b.r)
     .attr('fill',b=>d3.interpolateRgb(b.g>=1?cIn:cOut,css('--bg'))(.25)).attr('fill-opacity',.8);
   $('legend').innerHTML=legend;$('side').innerHTML=side;
+  if($('townBtn'))$('townBtn').onclick=()=>enterTowns(S.sel);
+  if($('townBack'))$('townBack').onclick=exitTowns;
   $('yr').textContent=y;$('yearBox').hidden=S.mode==='tide';$('tideBox').hidden=S.mode!=='tide';
   const src=sourceHtml();$('src').className='src '+src.cls;$('src').innerHTML=src.html;
   let note=null;if(S.mode==='migration'){const parts=[];
@@ -273,7 +326,7 @@ function tip(e,id){const t=$('tip'),y=S.year;let h=`<b>${esc(names[id])}</b><br>
   t.innerHTML=h;const b=$('fig').getBoundingClientRect();
   t.style.left=Math.min(e.clientX-b.left+14,b.width-200)+'px';t.style.top=(e.clientY-b.top+14)+'px';t.style.opacity=1}
 
-function setMode(m){stop();S.mode=m;S.sel=null;history.replaceState(null,'','#'+m);syncYears();draw()}
+function setMode(m){stop();S.mode=m;S.sel=null;S.town=null;S.townSel=null;history.replaceState(null,'','#'+m);syncYears();draw()}
 function stop(){if(S.timer){clearInterval(S.timer);S.timer=null;$('play').textContent='播放'}}
 for(const m of['migration','immigration','tide'])$('t-'+m).onclick=()=>setMode(m);
 $('slider').oninput=e=>{S.year=S.yearOf[S.mode]=+e.target.value;draw()};
@@ -287,7 +340,7 @@ Promise.all([fetch('data/flows.json').then(r=>r.json()),fetch('data/counties.jso
   D=data;
   for(const c of D.counties){names[c.id]=c.name;pops[c.id]=c.pop}
   feats=topojson.feature(topo,topo.objects.counties).features.map(f=>(f.id=f.properties.COUNTYID,f));
-  svg=d3.select('#map');gLand=svg.append('g');gArc=svg.append('g');gBub=svg.append('g');gLbl=svg.append('g');
+  svg=d3.select('#map');gLand=svg.append('g');gArc=svg.append('g');gBub=svg.append('g');gLbl=svg.append('g');gTown=svg.append('g');
   $('load').remove();
   const m=location.hash.slice(1);if(['migration','immigration','tide'].includes(m))S.mode=m;syncYears();
   const ro=new ResizeObserver(()=>layout());ro.observe($('fig'));

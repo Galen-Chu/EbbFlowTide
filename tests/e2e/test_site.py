@@ -197,3 +197,28 @@ def test_tide_mode(page):
     if t["source"] == "real":
         assert "戶籍" in note
     assert page.errors == []
+
+
+def test_tide_town_drilldown_keyboard(page):
+    t = flows()["tide"]
+    if not t.get("towns"):
+        pytest.skip("沒有鄉鎮資料")
+    page.click("#t-tide")
+    i = page.evaluate("[...document.querySelectorAll('path.county')].findIndex(p=>p.getAttribute('aria-label')==='臺北市')")
+    page.locator("path.county").nth(i).focus()
+    page.keyboard.press("Enter")
+    page.click("#townBtn")
+    page.wait_for_selector("path.town")
+    n = sum(1 for v in t["towns"].values() if v["c"] == "A")
+    assert page.locator("path.town").count() == n == 12
+    assert page.evaluate("document.activeElement.id") == "townBack"
+    assert page.is_hidden("#tideBox .seg")
+    page.locator("path.town").first.focus()
+    page.keyboard.press("Enter")
+    assert page.inner_text("#selName").startswith("臺北市 ")
+    page.keyboard.press("Escape")   # 取消鄉鎮選取
+    assert page.inner_text("#selName") == "臺北市・鄉鎮市區"
+    page.keyboard.press("Escape")   # 返回縣市
+    assert page.locator("path.town").count() == 0
+    assert page.evaluate("document.activeElement.getAttribute('aria-label')") == "臺北市"
+    assert page.errors == []
