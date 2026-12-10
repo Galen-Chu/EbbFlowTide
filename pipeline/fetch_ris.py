@@ -26,9 +26,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from codes import COUNTIES, NAME_OF, county_from_area_code, county_from_name, roc_yyymm_to_iso  # noqa: E402
 from fetch_od import recent_periods, roc_periods  # noqa: E402
 import ris_api  # noqa: E402
+from ris_fields import CN_TO_EN  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 IDS = [cid for _, cid, _ in COUNTIES]
+BOM = "\ufeff"
 ID_FIELDS = {"statistic_yyymm", "district_code", "site_id", "village"}
 
 DATASETS = {
@@ -49,9 +51,14 @@ DATASETS = {
 }
 
 
-def clean(row: dict) -> dict:
-    """去掉欄位名稱前的 BOM（107 年 1 月的回應有）與空白。"""
-    return {k.replace("﻿", "").strip(): v for k, v in row.items()}
+def clean(row: dict, dataset: str) -> dict:
+    """統一欄位名稱：去掉 BOM（107 年 1 月）與空白，中文欄位名稱（113 年 8 月）換成英文。"""
+    names = CN_TO_EN.get(dataset, {})
+    out = {}
+    for k, v in row.items():
+        k = k.replace(BOM, "").strip()
+        out[names.get(k, k)] = v
+    return out
 
 
 def merge_sex(field: str) -> str:
@@ -64,7 +71,7 @@ def aggregate(dataset: str, period: str, rows: list[dict]) -> dict[str, dict[str
     cfg = DATASETS[dataset]
     if not rows:
         raise ValueError(f"{dataset}/{period}：沒有資料列")
-    rows = [clean(r) for r in rows]
+    rows = [clean(r, dataset) for r in rows]
     missing = [f for f in ["statistic_yyymm", "district_code", "site_id", *cfg["required"]] if f not in rows[0]]
     if missing:
         raise ValueError(f"{dataset}/{period}：缺少欄位 {missing}；實際欄位 {list(rows[0])[:12]}…")

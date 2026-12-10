@@ -14,6 +14,7 @@ on:
     paths:
       - "pipeline/ris_api.py"
       - "pipeline/fetch_ris.py"
+      - "pipeline/ris_fields.py"
       - ".github/workflows/probe-ris.yml"
 
 permissions:
@@ -40,7 +41,9 @@ jobs:
           # 對真實 API 實際抓幾期並加總到縣市（不寫進 repo），確認解析程式在線上資料可用
           python pipeline/fetch_ris.py --dataset ODRP011 --start 10701 --out-dir /tmp/inout
           python pipeline/fetch_ris.py --dataset ODRP011 --start 11503 --out-dir /tmp/inout
+          python pipeline/fetch_ris.py --dataset ODRP011 --start 11308 --out-dir /tmp/inout
           python pipeline/fetch_ris.py --dataset ODRP014 --start 11505 --out-dir /tmp/pop
+          python pipeline/fetch_ris.py --dataset ODRP014 --start 11308 --out-dir /tmp/pop
           python - <<'PY'
           import json, glob
           for f in sorted(glob.glob('/tmp/inout/*.json')) + sorted(glob.glob('/tmp/pop/*.json')):
