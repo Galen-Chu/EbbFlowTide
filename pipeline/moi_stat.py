@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 import time
 from urllib.parse import urlencode
@@ -71,7 +72,8 @@ def get_json(url: str, retries: int = 3, wait: float = 20.0) -> dict:
                 return json.loads(text)
             except json.JSONDecodeError:
                 pass
-        last = f"Content-Type {ctype!r}，{len(body)} bytes，開頭：{text[:200]!r}"
+        plain = re.sub(r"\s+", " ", re.sub(r"<(script|style)[^>]*>.*?</\1>|<[^>]+>", " ", text, flags=re.S | re.I)).strip()
+        last = f"Content-Type {ctype!r}，{len(body)} bytes，文字：{plain[:200]!r}"
         if i < retries - 1:
             time.sleep(wait * (i + 1))
     raise MoiError(f"內政部統計查詢網回應不是 JSON（重試 {retries} 次）：{last}")
