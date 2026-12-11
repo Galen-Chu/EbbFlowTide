@@ -169,7 +169,7 @@ def validate(period: str, rec: dict, erratum: dict | None = None) -> None:
 
 def fetch_range(ym: str, ymt: str, get=None) -> tuple[dict, str]:
     url = moi_stat.query_url(moi_stat.RESIDENCY, ym, ymt, outmode="8")
-    get = get or (lambda u: json.loads(moi_stat.get_bytes(u)[0].decode("utf-8-sig")))
+    get = get or moi_stat.get_json
     return parse(get(url)), url
 
 
