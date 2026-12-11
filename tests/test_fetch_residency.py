@@ -241,3 +241,14 @@ def test_nationality_view_national_only_and_latest_year(tmp_path):
     names = [k for k, _ in v["top"]]
     assert names[-1] == "其他" and "挪威" not in names[:-1] and "無國籍" not in names[:-1]
     assert sum(n for _, n in v["top"] if n) <= v["total"]
+
+
+def test_moi_get_json_retries_then_explains(monkeypatch):
+    import moi_stat
+    pages = [(b"<html>maintenance</html>", "text/html"), (b'{"col":[]}', "application/json")]
+    monkeypatch.setattr(moi_stat, "get_bytes", lambda url: pages.pop(0))
+    monkeypatch.setattr(moi_stat.time, "sleep", lambda s: None)
+    assert moi_stat.get_json("u") == {"col": []}
+    monkeypatch.setattr(moi_stat, "get_bytes", lambda url: (b"<html>blocked</html>", "text/html"))
+    with pytest.raises(moi_stat.MoiError, match="blocked"):
+        moi_stat.get_json("u")

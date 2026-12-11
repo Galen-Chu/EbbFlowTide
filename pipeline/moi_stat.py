@@ -6,6 +6,8 @@
 """
 from __future__ import annotations
 
+import json
+import re
 import sys
 import time
 from urllib.parse import urlencode
@@ -47,7 +49,7 @@ def probe_json(funid: str, ym: str, ymt: str) -> None:
     import json
     url = query_url({**RESIDENCY, "funid": funid}, ym, ymt, outmode="8")
     print(f"===== JSON {ym}-{ymt}\n{url}")
-    doc = json.loads(get_bytes(url)[0].decode("utf-8-sig"))
+    doc = get_json(url)
     for k, v in doc.items():
         if k == "orgdata":
             print("orgdata: len", len(v), "first", v[:4], "last", v[-2:])
@@ -55,11 +57,33 @@ def probe_json(funid: str, ym: str, ymt: str) -> None:
             print(k, ":", json.dumps(v, ensure_ascii=False)[:600])
 
 
+class MoiError(RuntimeError):
+    pass
+
+
+def get_json(url: str, retries: int = 3, wait: float = 20.0) -> dict:
+    """取 JSON；網站偶爾回傳維護頁或錯誤頁（HTML），遇到時等一下重試，仍失敗就說明回了什麼。"""
+    last = ""
+    for i in range(retries):
+        body, ctype = get_bytes(url)
+        text = body.decode("utf-8-sig", "replace").strip()
+        if text[:1] in "{[":
+            try:
+                return json.loads(text)
+            except json.JSONDecodeError:
+                pass
+        plain = re.sub(r"\s+", " ", re.sub(r"<(script|style)[^>]*>.*?</\1>|<[^>]+>", " ", text, flags=re.S | re.I)).strip()
+        last = f"Content-Type {ctype!r}，{len(body)} bytes，文字：{plain[:200]!r}"
+        if i < retries - 1:
+            time.sleep(wait * (i + 1))
+    raise MoiError(f"內政部統計查詢網回應不是 JSON（重試 {retries} 次）：{last}")
+
+
 def probe_areas(ym: str, ymt: str) -> None:
     """印出各區域「總計／性別總計」在每個統計期的數值，用來檢查改制前欄位。"""
     import json
     url = query_url(RESIDENCY, ym, ymt, outmode="8")
-    doc = json.loads(get_bytes(url)[0].decode("utf-8-sig"))
+    doc = get_json(url)
     print("rows:", [r[0] for r in doc["row"]])
     for ci, (status, area, sex) in enumerate(doc["col"]):
         if sex == "性別總計" and status in ("總計", "外國人"):
@@ -92,7 +116,7 @@ def probe(funid: str, ym: str, ymt: str) -> None:
 if __name__ == "__main__":
     if len(sys.argv) >= 4 and sys.argv[1] == "probe-nat":
         import json
-        doc = json.loads(get_bytes(query_url(NATIONALITY, sys.argv[2], sys.argv[3]))[0].decode("utf-8-sig"))
+        doc = get_json(query_url(NATIONALITY, sys.argv[2], sys.argv[3]))
         print("rows:", [r for r in doc["row"]][:40])
         print("datalen:", doc.get("datalen"), "collen:", doc.get("collen"))
         for ci, c in enumerate(doc["col"]):

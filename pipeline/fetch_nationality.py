@@ -79,7 +79,7 @@ def validate(year: str, rec: dict) -> None:
 
 def fetch(start: str, end: str, get=None) -> tuple[dict, str]:
     url = moi_stat.query_url(moi_stat.NATIONALITY, f"{start}00", f"{end}00")
-    get = get or (lambda u: json.loads(moi_stat.get_bytes(u)[0].decode("utf-8-sig")))
+    get = get or moi_stat.get_json
     return parse(get(url)), url
 
 
