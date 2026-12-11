@@ -7,6 +7,7 @@
 ### 新增
 
 - 手機版面：模式切換、年份與圖例移到地圖上方，選取結果在地圖正下方；點選縣市或鄉鎮後在點的位置短暫顯示提示框
+- 減少版面跳動：字型改用 `display=optional`（字型沒及時載入就沿用系統字型，不在載入後換字重排）；資料載入前先藏起面板中待填入的區塊
 - 地圖標籤避免重疊；金門縣小框只對準主要島群（不含烏坵），主島不再縮成一點
 - 安全：CDN 程式加上 SRI（CI 以 `tools/check_sri.py` 比對 CDN 實際檔案），加上 Content-Security-Policy；前端程式移到 `site/app.js`，頁面不再有 inline script
 - 自動工作（抓資料、部署）失敗時開 issue（`notify-failure.yml`）；Dependabot 每月檢查 Actions 版本

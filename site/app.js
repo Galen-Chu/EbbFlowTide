@@ -299,6 +299,7 @@ Promise.all([fetch('data/flows.json').then(r=>r.json()),fetch('data/counties.jso
   svg=d3.select('#map');gLand=svg.append('g');gArc=svg.append('g');gBub=svg.append('g');gLbl=svg.append('g');gTown=svg.append('g');
   $('load').remove();
   const q=readHash();applyState(q);layout();
+  document.querySelector('.main').classList.remove('loading');
   // 網址指定鄉鎮時先載入鄉鎮資料；之後才開始把狀態寫回網址，以免覆蓋分享來的網址
   applyTowns(q).catch(()=>{}).finally(()=>{S.ready=true;writeHash()});
   const ro=new ResizeObserver(()=>layout());ro.observe($('fig'));
