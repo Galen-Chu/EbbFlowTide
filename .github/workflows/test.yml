@@ -47,15 +47,17 @@ jobs:
           (cd site && python -m http.server 8000 >/dev/null 2>&1 &)
           sleep 2
           export CHROME_PATH=$(python -c "from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()")
-          /tmp/lh/node_modules/.bin/lighthouse http://127.0.0.1:8000/index.html --quiet \
-            --chrome-flags="--headless=new --no-sandbox" \
-            --only-categories=performance,accessibility,best-practices \
-            --output=json --output=html --output-path=/tmp/lighthouse
-          python tests/e2e/lighthouse_check.py /tmp/lighthouse.report.json
+          for i in 1 2 3; do
+            /tmp/lh/node_modules/.bin/lighthouse http://127.0.0.1:8000/index.html --quiet \
+              --chrome-flags="--headless=new --no-sandbox" \
+              --only-categories=performance,accessibility,best-practices \
+              --output=json --output=html --output-path=/tmp/lighthouse-$i
+          done
+          python tests/e2e/lighthouse_check.py /tmp/lighthouse-1.report.json /tmp/lighthouse-2.report.json /tmp/lighthouse-3.report.json
       - name: Upload Lighthouse report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: lighthouse
-          path: /tmp/lighthouse.report.*
+          path: /tmp/lighthouse-*.report.*
           if-no-files-found: ignore

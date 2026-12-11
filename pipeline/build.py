@@ -23,6 +23,7 @@ from privacy import assert_granularity, suppress
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "site" / "data" / "flows.json"
+TOWNS_OUT = OUT.parent / "towns-data.json"
 
 
 def apply_rules(d: dict) -> dict:
@@ -59,8 +60,14 @@ def main() -> None:
         "smallCell": SMALL_CELL_THRESHOLD,
         "maxArcs": MAX_ARCS_PER_VIEW,
     }
+    # 鄉鎮資料只在下鑽時需要，另存一檔延後載入；主檔只留「哪些年份有鄉鎮資料」
+    towns = {"migration": migration.pop("towns", {}) or {}, "tide": data["tide"].pop("towns", {}) or {}}
+    migration["townYears"] = sorted(int(y) for y in towns["migration"])
+    data["tide"]["hasTowns"] = bool(towns["tide"])
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+    TOWNS_OUT.write_text(json.dumps(towns, ensure_ascii=False, separators=(",", ":")))
+    print(f"wrote {TOWNS_OUT} ({TOWNS_OUT.stat().st_size / 1024:.0f} KB)")
     supp = sum(v is None for m in migration["od"].values() for row in m.values() for v in row.values())
     print(f"wrote {OUT} ({OUT.stat().st_size / 1024:.0f} KB)")
     print(f"國內遷徙：{migration['source']}，年份 {migration['years']}，抑制格數 {supp}")

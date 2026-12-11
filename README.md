@@ -71,7 +71,10 @@ data/tide/           電信信令人口各期（縣市：YYYY-MM.json；鄉鎮�
 tests/               pytest
 site/
   index.html         前端（D3 + TopoJSON）
-  data/towns.json    鄉鎮市區邊界（taiwan-atlas towns-10t，下鑽時才載入）
+  data/counties.json 縣市邊界（taiwan-atlas counties-10t 簡化 25%）
+  data/towns.json    鄉鎮市區邊界（taiwan-atlas towns-10t 簡化 40%，下鑽時才載入）
+  data/towns-data.json 鄉鎮資料（建置產生，下鑽時才載入）
+tools/simplify_boundaries.sh 重新產生簡化邊界（mapshaper）
   data/              flows.json、counties.json（taiwan-atlas 縣市界）
 .github/workflows/
   test.yml           每個 PR 跑 pytest
@@ -163,7 +166,7 @@ cd ../site && python -m http.server  # 開 http://localhost:8000
 - [ ] 查明 2026 年整體偏低的原因
 - [x] 遷入遷出與人口統計每月排程（`fetch-ris.yml`，首次排程執行為 2026-12-15）
 - [x] 前端端對端測試（Playwright）與可及性檢查（axe-core），CI 每個 PR 執行
-- [x] 效能檢查（Lighthouse，門檻：效能 60、可及性 90、最佳做法 80；報告存為 CI artifact）
+- [x] 效能檢查（Lighthouse，門檻：效能 85、可及性 95、最佳做法 90，三次取中位數；報告存為 CI artifact）
 - [x] 縣市可用鍵盤操作：Tab 由北到南移動，Enter 或空白鍵聚焦，Esc 取消
 
 **第二階段：移民居留**
