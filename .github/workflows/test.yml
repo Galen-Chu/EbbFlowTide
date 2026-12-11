@@ -34,6 +34,8 @@ jobs:
           pip install pytest==8.3.4 playwright==1.49.1
           python -m playwright install --with-deps chromium
           npm install --no-save --prefix /tmp/axe axe-core@4.10.2
+      - name: Check CDN script integrity (SRI)
+        run: python tools/check_sri.py
       - name: Build site data
         run: python build.py --demo
         working-directory: pipeline

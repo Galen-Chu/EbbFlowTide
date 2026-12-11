@@ -131,10 +131,20 @@ def test_select_county_shows_net(page):
     assert "淨" in page.inner_text("#selNote")
 
 
-def test_accessibility(page):
+def test_accessibility(browser, base_url):
     axe = os.environ.get("AXE_PATH")
     if not axe:
         pytest.skip("未設定 AXE_PATH")
+    # 網站的 CSP 會擋下注入的 axe，只有這個測試略過 CSP；其他測試都在 CSP 下執行
+    ctx = browser.new_context(bypass_csp=True)
+    page = ctx.new_page()
+    libs = os.environ.get("LOCAL_LIBS")
+    if libs:
+        page.route("**/d3.min.js", lambda r: r.fulfill(path=f"{libs}/d3/dist/d3.min.js"))
+        page.route("**/topojson.min.js", lambda r: r.fulfill(path=f"{libs}/topojson/dist/topojson.min.js"))
+        page.route("**/fonts.googleapis.com/**", lambda r: r.fulfill(body="", content_type="text/css"))
+    page.goto(base_url)
+    page.wait_for_selector("path.county")
     page.add_script_tag(path=axe)
     res = page.evaluate("async()=>await axe.run(document,{resultTypes:['violations']})")
     bad = [(v["id"], v["impact"], len(v["nodes"])) for v in res["violations"]
@@ -331,3 +341,27 @@ def test_weekend_toggle_changes_values(page):
     assert f"{c['night_weekend']:,}" in weekend
     assert "w=weekend" in page.evaluate("location.hash")
     assert page.errors == []
+
+
+
+def test_csp_present_and_no_violations(page):
+    csp = page.get_attribute('meta[http-equiv="Content-Security-Policy"]', "content")
+    assert "script-src 'self' https://cdnjs.cloudflare.com" in csp and "unsafe-inline" not in csp.split("style-src")[0]
+    for tab in ["t-immigration", "t-tide", "t-migration"]:
+        page.click(f"#{tab}")
+    assert not [e for e in page.errors if "Content Security Policy" in e]
+
+
+def test_clicks_pass_through_flow_lines(page):
+    """點在流線密集處（臺中市中心）也要選到縣市，不被流線或圓圈攔下。"""
+    page.click("#t-migration")
+    x, y = page.evaluate("""()=>{const p=[...document.querySelectorAll('path.county')].find(p=>p.getAttribute('aria-label')==='臺中市');
+        const b=p.getBoundingClientRect();return[b.x+b.width/2,b.y+b.height/2]}""")
+    hit = page.evaluate("([x,y])=>document.elementFromPoint(x,y).getAttribute('class')", [x, y])
+    assert hit != "arc"
+    page.mouse.click(x, y)
+    assert page.inner_text("#selName") == "臺中市"
+    page.click("#t-tide")
+    x, y = page.evaluate("""()=>{const p=[...document.querySelectorAll('path.county')].find(p=>p.getAttribute('aria-label')==='新北市');
+        const b=p.getBoundingClientRect();return[b.x+b.width/2,b.y+b.height/2]}""")
+    assert page.evaluate("([x,y])=>document.elementFromPoint(x,y).getAttribute('class')", [x, y]) != "bubble"
