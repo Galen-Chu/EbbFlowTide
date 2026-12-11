@@ -48,7 +48,8 @@ h2{font-size:22px;margin:0 0 10px;font-weight:700}
 .main{display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto 1fr;grid-template-areas:"fig ctrl" "fig detail";gap:0 24px;align-items:start}
 .main>.fig{grid-area:fig}
 /* 資料載入前先藏起會被填入內容的區塊（仍佔位），避免載入後內容跳動 */
-.main.loading .ctrl>:not(.tabs),.main.loading .detail{visibility:hidden}.main>.ctrl{grid-area:ctrl;border-radius:10px 10px 0 0;padding-bottom:9px}
+.main.loading .ctrl>:not(.tabs),.main.loading .detail{visibility:hidden}
+.main.loading #src{min-height:4.4em}.main.loading #legend{min-height:3.4em}.main>.ctrl{grid-area:ctrl;border-radius:10px 10px 0 0;padding-bottom:9px}
 .main>.detail{grid-area:detail;border-radius:0 0 10px 10px;padding-top:9px}
 .fig{position:relative;min-height:min(78vh,760px);background:var(--bg)}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%}
@@ -113,7 +114,6 @@ code{font-size:13px;overflow-wrap:anywhere}
     <p class="src" id="src"></p>
     <div id="yearBox"><p class="k">年份</p>
       <div class="yr"><b id="yr">2025</b><input type="range" id="slider" min="2015" max="2025" step="1" value="2025" aria-label="年份"><button class="btn" id="play" aria-label="播放">播放</button></div>
-      <p class="note warn" id="yrNote" hidden></p>
     </div>
     <div id="tideBox" hidden><p class="k" id="k-k">時段</p>
       <div class="seg" id="seg-k"><button class="btn" id="night" aria-pressed="true">夜間停留</button><button class="btn" id="day" aria-pressed="false">日間活動</button></div>
@@ -124,6 +124,7 @@ code{font-size:13px;overflow-wrap:anywhere}
     <div id="legend" class="legend"></div>
   </aside>
   <aside class="panel detail" aria-label="選取結果">
+    <p class="note warn" id="yrNote" hidden></p>
     <div><p class="sel-name" id="selName">全台</p><p class="note" id="selNote" aria-live="polite">點地圖上的縣市可聚焦</p></div>
     <div id="side"></div>
     <p class="note" id="rule"></p>
