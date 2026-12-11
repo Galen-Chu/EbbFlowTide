@@ -270,3 +270,64 @@ def test_initial_load_skips_town_files(browser, base_url):
     assert not any(u.endswith(("towns.json", "towns-data.json")) for u in urls)
     assert sum(u.endswith("flows.json") for u in urls) == 1  # preload 與 fetch 共用同一次下載
     pg.close()
+
+
+def open_hash(browser, base_url, h):
+    pg = browser.new_page(viewport={"width": 1280, "height": 900})
+    pg.errors = []
+    pg.on("pageerror", lambda e: pg.errors.append(str(e)))
+    libs = os.environ.get("LOCAL_LIBS")
+    if libs:
+        pg.route("**/d3.min.js", lambda r: r.fulfill(path=f"{libs}/d3/dist/d3.min.js"))
+        pg.route("**/topojson.min.js", lambda r: r.fulfill(path=f"{libs}/topojson/dist/topojson.min.js"))
+        pg.route("**/fonts.googleapis.com/**", lambda r: r.fulfill(body="", content_type="text/css"))
+    pg.goto(base_url + h)
+    pg.wait_for_selector("path.county", state="attached")  # 鄉鎮畫面時縣市圖層是隱藏的
+    return pg
+
+
+def test_url_state_roundtrip(page, browser, base_url):
+    m = flows()["migration"]
+    y = m["years"][-2]
+    page.click("#t-migration")
+    set_year(page, y)
+    i = page.evaluate("[...document.querySelectorAll('path.county')].findIndex(p=>p.getAttribute('aria-label')==='桃園市')")
+    page.locator("path.county").nth(i).dispatch_event("click")
+    h = page.evaluate("location.hash")
+    assert "mode=migration" in h and f"y={y}" in h and "c=H" in h
+    pg = open_hash(browser, base_url, h)  # 另開一頁貼上同一個網址
+    assert pg.inner_text("#yr") == str(y) and pg.inner_text("#selName") == "桃園市"
+    assert pg.evaluate("location.hash") == h and pg.errors == []
+    pg.close()
+
+
+def test_url_state_old_hash_and_town(browser, base_url):
+    pg = open_hash(browser, base_url, "#tide")  # 舊網址仍可用
+    assert pg.get_attribute("#t-tide", "aria-selected") == "true"
+    pg.close()
+    if not (towns_data().get("tide") or {}).get("63000050"):
+        pytest.skip("沒有鄉鎮資料")
+    pg = open_hash(browser, base_url, "#mode=tide&c=A&town=1&t=63000050&k=day&w=weekend")
+    pg.wait_for_selector("path.town")
+    assert pg.inner_text("#selName") == "臺北市 中正區"
+    assert pg.get_attribute("#weekend", "aria-pressed") == "true"
+    assert "假日" in pg.inner_text("#selNote")
+    assert pg.errors == []
+    pg.close()
+
+
+def test_weekend_toggle_changes_values(page):
+    t = flows()["tide"]
+    if t["source"] != "real":
+        pytest.skip("示意資料沒有假日數字")
+    page.click("#t-tide")
+    i = page.evaluate("[...document.querySelectorAll('path.county')].findIndex(p=>p.getAttribute('aria-label')==='宜蘭縣')")
+    page.locator("path.county").nth(i).dispatch_event("click")
+    work = page.inner_text("#selNote")
+    page.click("#weekend")
+    weekend = page.inner_text("#selNote")
+    assert work.startswith("平日") and weekend.startswith("假日") and work != weekend
+    c = t["counties"]["G"]
+    assert f"{c['night_weekend']:,}" in weekend
+    assert "w=weekend" in page.evaluate("location.hash")
+    assert page.errors == []

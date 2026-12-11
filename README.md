@@ -168,6 +168,8 @@ cd ../site && python -m http.server  # 開 http://localhost:8000
 - [x] 前端端對端測試（Playwright）與可及性檢查（axe-core），CI 每個 PR 執行
 - [x] 效能檢查（Lighthouse，門檻：效能 85、可及性 95、最佳做法 90，三次取中位數；報告存為 CI artifact）
 - [x] 縣市可用鍵盤操作：Tab 由北到南移動，Enter 或空白鍵聚焦，Esc 取消
+- [x] 網址記錄畫面狀態，可直接分享
+- [x] 日夜潮汐平日／假日切換
 
 **第二階段：移民居留**
 
