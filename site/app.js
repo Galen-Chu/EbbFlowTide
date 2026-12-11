@@ -35,6 +35,14 @@ function syncYears(){
   if(!S.yearOf[S.mode])S.yearOf[S.mode]=ys[ys.length-1];
   S.year=S.yearOf[S.mode];const sl=$('slider');sl.min=ys[0];sl.max=ys[ys.length-1];sl.value=S.year}
 
+// 離島小框只對準主要島群：丟掉離最大島 60 公里以外的部分（例如金門縣的烏坵），否則主島會縮成一點
+function insetCore(f){
+  if(f.geometry.type!=='MultiPolygon')return f;
+  const parts=f.geometry.coordinates.map(c=>({type:'Feature',geometry:{type:'Polygon',coordinates:c}}));
+  const big=parts.reduce((a,b)=>d3.geoArea(b)>d3.geoArea(a)?b:a),c0=d3.geoCentroid(big);
+  const near=parts.filter(q=>d3.geoDistance(c0,d3.geoCentroid(q))*6371<60);
+  return{type:'Feature',geometry:{type:'MultiPolygon',coordinates:near.map(q=>q.geometry.coordinates)}}}
+
 function layout(){
   const fig=$('fig');W=fig.clientWidth;H=fig.clientHeight;
   svg.attr('viewBox',`0 0 ${W} ${H}`);
@@ -46,7 +54,7 @@ function layout(){
   const paths={};
   for(const f of feats){
     let p=proj;
-    if(boxes[f.id]){const[x,y]=boxes[f.id];p=d3.geoMercator().fitExtent([[x+10,y+10],[x+bw-10,y+bh-10]],f)}
+    if(boxes[f.id]){const[x,y]=boxes[f.id];p=d3.geoMercator().fitExtent([[x+8,y+8],[x+bw-8,y+bh-8]],insetCore(f))}
     paths[f.id]=d3.geoPath(p);
     const c=boxes[f.id]?[boxes[f.id][0]+bw/2,boxes[f.id][1]+bh/2]:proj(d3.geoCentroid(f));
     if(f.id==='F')c[1]+=14; // 新北中心移出台北
@@ -54,13 +62,13 @@ function layout(){
   gLand.selectAll('rect.inset').data(Object.entries(boxes)).join('rect').attr('class','inset')
     .attr('x',d=>d[1][0]).attr('y',d=>d[1][1]).attr('width',bw).attr('height',bh).attr('rx',6);
   const pick=id=>{S.sel=S.sel===id?null:id;S.town=null;draw()};
-  const hideTip=()=>$('tip').style.opacity=0;
+  const hideTip=hideTipUnlessTouch;
   // Tab 順序：本島由北到南，離島放最後
   const order=f=>(boxes[f.id]?1e4:0)+cent[f.id][1];
   gLand.selectAll('path.county').data(feats,f=>f.id).join('path').attr('class','county').attr('d',f=>paths[f.id](f))
     .attr('tabindex',0).attr('role','button').attr('aria-label',f=>names[f.id])
     .sort((a,b)=>order(a)-order(b))
-    .on('click',(e,f)=>pick(f.id))
+    .on('click',(e,f)=>{pick(f.id);touchTip(e,()=>tip(e,f.id))})
     .on('keydown',(e,f)=>{
       if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(f.id)}
       else if(e.key==='Escape'&&S.sel){e.preventDefault();S.sel=null;draw()}})
@@ -68,10 +76,24 @@ function layout(){
       tip({clientX:r.left+r.width/2,clientY:r.top+r.height/2},f.id)})
     .on('blur',hideTip)
     .on('mousemove',(e,f)=>tip(e,f.id)).on('mouseleave',hideTip);
+  // 標籤：六都優先，與已放的標籤重疊就不畫（窄螢幕北部縣市很擠）
+  const lblPos=f=>[cent[f.id][0],'WZ'.includes(f.id)?cent[f.id][1]+bh/2+16:cent[f.id][1]+4+({I:-9,Q:9,O:-6,A:-8}[f.id]||0)];
+  const placed=[],show={},prio=f=>('AFHBDE'.includes(f.id)?0:1);
+  for(const f of[...feats].sort((a,b)=>prio(a)-prio(b))){
+    const[x,y]=lblPos(f),w=names[f.id].length*12+4,box=[x-w/2,y-12,x+w/2,y+2];
+    const hit=placed.some(b=>box[0]<b[2]&&box[2]>b[0]&&box[1]<b[3]&&box[3]>b[1]);
+    const narrowSkip=W<520&&!'AEBHDF'.includes(f.id);  // 窄螢幕只標六都
+    show[f.id]=!hit&&!narrowSkip;if(show[f.id])placed.push(box)}
   gLbl.selectAll('text').data(feats,f=>f.id).join('text').attr('class','lbl').attr('text-anchor','middle')
-    .attr('x',f=>cent[f.id][0]).attr('y',f=>'WZ'.includes(f.id)?cent[f.id][1]+bh/2+16:cent[f.id][1]+4+({I:-9,Q:9,O:-6,A:-8}[f.id]||0))
-    .text(f=>W<520&&!'AEBHDF'.includes(f.id)?'':names[f.id]);
+    .attr('x',f=>lblPos(f)[0]).attr('y',f=>lblPos(f)[1]).text(f=>show[f.id]?names[f.id]:'');
   draw()}
+
+// 觸控沒有滑過，點選後在點的位置短暫顯示提示框
+// 點擊後瀏覽器常會補送 mouseleave，觸控後 2.5 秒內不因此隱藏
+let touchTimer=null,touchAt=0;
+function touchTip(e,show){if(e.pointerType!=='touch')return;touchAt=Date.now();show();clearTimeout(touchTimer);
+  touchTimer=setTimeout(()=>$('tip').style.opacity=0,2500)}
+const hideTipUnlessTouch=()=>{if(Date.now()-touchAt>2500)$('tip').style.opacity=0};
 
 function arcPath(a,b){const[x1,y1]=a,[x2,y2]=b,mx=(x1+x2)/2,my=(y1+y2)/2,dx=x2-x1,dy=y2-y1;
   return`M${x1},${y1}Q${mx-dy*.25},${my+dx*.25} ${x2},${y2}`}
@@ -117,12 +139,12 @@ function drawTowns(sp,cIn,cOut,land){
   const mx=d3.max(fs,f=>Math.abs(sp.val(f.id)||0))||1;
   const fillT=c=>{const v=sp.val(c);return v==null?land:d3.interpolateRgb(land,v>=0?cIn:cOut)(Math.min(1,Math.sqrt(Math.abs(v)/mx))*.85)};
   const pickT=c=>{S.townSel=S.townSel===c?null:c;draw()};
-  const hide=()=>$('tip').style.opacity=0;
+  const hide=hideTipUnlessTouch;
   gTown.selectAll('path.town').data(fs,f=>f.id).join('path').attr('class','town').attr('d',gp)
     .attr('tabindex',0).attr('role','button').attr('aria-label',f=>tName(f.id))
     .attr('aria-pressed',f=>String(f.id===S.townSel)).classed('sel',f=>f.id===S.townSel)
     .attr('fill',f=>fillT(f.id)).style('fill',f=>fillT(f.id))
-    .on('click',(e,f)=>pickT(f.id))
+    .on('click',(e,f)=>{pickT(f.id);touchTip(e,()=>townTip(e,f.id))})
     .on('keydown',(e,f)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pickT(f.id)}
       else if(e.key==='Escape'){e.preventDefault();if(S.townSel){S.townSel=null;draw()}else exitTowns()}})
     .on('focus',(e,f)=>{const r=e.currentTarget.getBoundingClientRect();townTip({clientX:r.left+r.width/2,clientY:r.top+r.height/2},f.id)})

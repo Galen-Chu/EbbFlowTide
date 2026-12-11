@@ -365,3 +365,33 @@ def test_clicks_pass_through_flow_lines(page):
     x, y = page.evaluate("""()=>{const p=[...document.querySelectorAll('path.county')].find(p=>p.getAttribute('aria-label')==='新北市');
         const b=p.getBoundingClientRect();return[b.x+b.width/2,b.y+b.height/2]}""")
     assert page.evaluate("([x,y])=>document.elementFromPoint(x,y).getAttribute('class')", [x, y]) != "bubble"
+
+
+def test_mobile_layout_and_tap(browser, base_url):
+    """手機：控制項在地圖上方、結果在地圖下方；點縣市可選取並短暫顯示提示框；標籤不重疊。"""
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    pg = ctx.new_page()
+    errors: list[str] = []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    libs = os.environ.get("LOCAL_LIBS")
+    if libs:
+        pg.route("**/d3.min.js", lambda r: r.fulfill(path=f"{libs}/d3/dist/d3.min.js"))
+        pg.route("**/topojson.min.js", lambda r: r.fulfill(path=f"{libs}/topojson/dist/topojson.min.js"))
+        pg.route("**/fonts.googleapis.com/**", lambda r: r.fulfill(body="", content_type="text/css"))
+    pg.goto(base_url)
+    pg.wait_for_selector("path.county")
+    top = lambda sel: pg.evaluate(f"document.querySelector('{sel}').getBoundingClientRect().top")  # noqa: E731
+    assert top(".tabs") < top("#fig") < top("#selName")
+    name = "臺中市"
+    pg.evaluate("n=>[...document.querySelectorAll('path.county')].find(p=>p.getAttribute('aria-label')===n).scrollIntoView({block:'center'})", name)
+    x, y = pg.evaluate("""n=>{const b=[...document.querySelectorAll('path.county')].find(p=>p.getAttribute('aria-label')===n)
+        .getBoundingClientRect();return[b.x+b.width/2,b.y+b.height/2]}""", name)
+    pg.touchscreen.tap(x, y)
+    assert pg.inner_text("#selName") == name
+    assert pg.evaluate("document.getElementById('tip').style.opacity") == "1"
+    boxes = pg.evaluate("[...document.querySelectorAll('text.lbl')].filter(t=>t.textContent).map(t=>{const b=t.getBoundingClientRect();return[b.left,b.top,b.right,b.bottom]})")
+    for i, a in enumerate(boxes):
+        for b in boxes[i + 1:]:
+            assert not (a[0] < b[2] - 1 and a[2] > b[0] + 1 and a[1] < b[3] - 1 and a[3] > b[1] + 1), (a, b)
+    assert errors == []
+    ctx.close()
