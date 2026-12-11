@@ -1,0 +1,10 @@
+# 每月檢查 GitHub Actions 的版本更新，開 PR 經 CI 驗證後再合併。
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "ci"
+    labels: []

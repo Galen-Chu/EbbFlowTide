@@ -1,0 +1,44 @@
+name: Notify on failed data fetch
+
+# 排程或手動抓資料的工作失敗時開一個 issue（同一工作已有未關閉的 issue 就留言），
+# 免得資料默默停在舊期別。PR 上的測試與探查失敗不在此列，會直接顯示在 PR。
+on:
+  workflow_run:
+    workflows:
+      - "Fetch county migration OD"
+      - "Fetch in/out migration and population"
+      - "Fetch foreign residents"
+      - "Fetch telecom signaling population"
+      - "Deploy site to GitHub Pages"
+    types: [completed]
+
+permissions:
+  issues: write
+
+jobs:
+  notify:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open or update issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          NAME: ${{ github.event.workflow_run.name }}
+          URL: ${{ github.event.workflow_run.html_url }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          title="自動工作失敗：${NAME}"
+          body="工作「${NAME}」失敗（觸發方式：${EVENT}，分支：${BRANCH}）。
+
+          執行紀錄：${URL}
+
+          處理後請關閉這個 issue；同一工作再失敗會在這裡留言。"
+          num=$(gh issue list -R "$REPO" --state open --search "\"$title\" in:title" --json number,title \
+                  --jq "map(select(.title == \"$title\"))[0].number // empty")
+          if [ -n "$num" ]; then
+            gh issue comment "$num" -R "$REPO" --body "$body"
+          else
+            gh issue create -R "$REPO" --title "$title" --body "$body"
+          fi
