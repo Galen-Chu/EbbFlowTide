@@ -71,7 +71,10 @@ data/tide/           電信信令人口各期（縣市：YYYY-MM.json；鄉鎮�
 tests/               pytest
 site/
   index.html         前端（D3 + TopoJSON）
-  data/towns.json    鄉鎮市區邊界（taiwan-atlas towns-10t，下鑽時才載入）
+  data/counties.json 縣市邊界（taiwan-atlas counties-10t 簡化 25%）
+  data/towns.json    鄉鎮市區邊界（taiwan-atlas towns-10t 簡化 40%，下鑽時才載入）
+  data/towns-data.json 鄉鎮資料（建置產生，下鑽時才載入）
+tools/simplify_boundaries.sh 重新產生簡化邊界（mapshaper）
   data/              flows.json、counties.json（taiwan-atlas 縣市界）
 .github/workflows/
   test.yml           每個 PR 跑 pytest

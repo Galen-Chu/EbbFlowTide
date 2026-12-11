@@ -65,6 +65,11 @@ def page(browser, base_url):
     pg.close()
 
 
+def towns_data() -> dict:
+    p = SITE / "data" / "towns-data.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+
 def flows() -> dict:
     return json.loads((SITE / "data" / "flows.json").read_text(encoding="utf-8"))
 
@@ -200,8 +205,8 @@ def test_tide_mode(page):
 
 
 def test_tide_town_drilldown_keyboard(page):
-    t = flows()["tide"]
-    if not t.get("towns"):
+    t = {**flows()["tide"], "towns": towns_data().get("tide") or {}}
+    if not t["towns"] or not t.get("hasTowns"):
         pytest.skip("沒有鄉鎮資料")
     page.click("#t-tide")
     i = page.evaluate("[...document.querySelectorAll('path.county')].findIndex(p=>p.getAttribute('aria-label')==='臺北市')")
@@ -225,9 +230,9 @@ def test_tide_town_drilldown_keyboard(page):
 
 
 def test_migration_town_drilldown(page):
-    m = flows()["migration"]
+    m = {**flows()["migration"], "towns": towns_data().get("migration") or {}}
     y = str(m["years"][-1])
-    if not (m.get("towns") or {}).get(y):
+    if not m["towns"].get(y) or int(y) not in m.get("townYears", []):
         pytest.skip("沒有鄉鎮遷徙資料")
     page.click("#t-migration")
     i = page.evaluate("[...document.querySelectorAll('path.county')].findIndex(p=>p.getAttribute('aria-label')==='新竹縣')")
@@ -248,3 +253,20 @@ def test_migration_town_drilldown(page):
         set_year(page, int(first))
         assert page.locator("path.town").count() == 0
     assert page.errors == []
+
+
+def test_initial_load_skips_town_files(browser, base_url):
+    """首次載入不應抓鄉鎮邊界與鄉鎮資料；下鑽時才抓。"""
+    pg = browser.new_page()
+    urls: list[str] = []
+    pg.on("request", lambda r: urls.append(r.url))
+    libs = os.environ.get("LOCAL_LIBS")
+    if libs:
+        pg.route("**/d3.min.js", lambda r: r.fulfill(path=f"{libs}/d3/dist/d3.min.js"))
+        pg.route("**/topojson.min.js", lambda r: r.fulfill(path=f"{libs}/topojson/dist/topojson.min.js"))
+        pg.route("**/fonts.googleapis.com/**", lambda r: r.fulfill(body="", content_type="text/css"))
+    pg.goto(base_url)
+    pg.wait_for_selector("path.county")
+    assert not any(u.endswith(("towns.json", "towns-data.json")) for u in urls)
+    assert sum(u.endswith("flows.json") for u in urls) == 1  # preload 與 fetch 共用同一次下載
+    pg.close()
