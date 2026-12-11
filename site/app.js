@@ -302,7 +302,9 @@ Promise.all([fetch('data/flows.json').then(r=>r.json()),fetch('data/counties.jso
   document.querySelector('.main').classList.remove('loading');
   // 網址指定鄉鎮時先載入鄉鎮資料；之後才開始把狀態寫回網址，以免覆蓋分享來的網址
   applyTowns(q).catch(()=>{}).finally(()=>{S.ready=true;writeHash()});
-  const ro=new ResizeObserver(()=>layout());ro.observe($('fig'));
+  // ResizeObserver 一開始會立刻回呼一次；尺寸沒變就不重畫，避免首次載入畫兩次
+  let lastSize=W+'x'+H;
+  const ro=new ResizeObserver(()=>{const f=$('fig'),s=f.clientWidth+'x'+f.clientHeight;if(s!==lastSize){lastSize=s;layout()}});ro.observe($('fig'));
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change',draw);
   new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 }).catch(err=>{$('load').textContent='資料載入失敗：'+err.message});
