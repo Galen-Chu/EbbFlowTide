@@ -2,7 +2,7 @@
 
 用法：python tests/e2e/lighthouse_check.py run1.json [run2.json ...]
 給多份報告時取各分數與指標的中位數（單次效能分數在 CI 上起伏可達 10 分）。
-門檻寫在 THRESHOLDS；效能分數受 CDN 與執行環境影響，門檻刻意放寬，主要用來擋明顯退步。
+門檻寫在 THRESHOLDS；2026-12 效能優化後中位數為 97，門檻設 85，用來擋明顯退步。
 """
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import json
 import statistics
 import sys
 
-THRESHOLDS = {"performance": 0.6, "accessibility": 0.9, "best-practices": 0.8}
+THRESHOLDS = {"performance": 0.85, "accessibility": 0.95, "best-practices": 0.9}
 
 
 def median_report(reports: list[dict]) -> dict:
