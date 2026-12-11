@@ -19,8 +19,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- 字型不擋首次繪製：先用系統字型，載入後再換 -->
-<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" id="fontcss">
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap"></noscript>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=optional" id="fontcss">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=optional"></noscript>
 <style>
 /* VOICE: 安靜、觀察式，像一本海圖集
    IDEA: 島嶼的洋流圖——人口像潮流在縣市之間流動
@@ -45,7 +45,12 @@ h2{font-size:22px;margin:0 0 10px;font-weight:700}
 .warn{border-left:3px solid var(--in);padding-left:8px;color:var(--ink)}
 .spark{display:block;width:100%;height:64px}.spark rect{cursor:pointer}
 .sparkaxis{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--mute);margin-top:4px;flex-wrap:wrap}
-.main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto 1fr;grid-template-areas:"fig ctrl" "fig detail";gap:0 24px;align-items:start}
+.main>.fig{grid-area:fig}
+/* 資料載入前先藏起會被填入內容的區塊（仍佔位），避免載入後內容跳動 */
+.main.loading .ctrl>:not(.tabs),.main.loading .detail{visibility:hidden}
+.main.loading #src{min-height:4.4em}.main.loading #legend{min-height:3.4em}.main>.ctrl{grid-area:ctrl;border-radius:10px 10px 0 0;padding-bottom:9px}
+.main>.detail{grid-area:detail;border-radius:0 0 10px 10px;padding-top:9px}
 .fig{position:relative;min-height:min(78vh,760px);background:var(--bg)}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%}
 .county{fill:var(--land);stroke:var(--edge);stroke-width:.8;cursor:pointer;transition:fill .5s}
@@ -86,7 +91,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--in);outline-off
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:28px;border-top:3px solid var(--ink);padding-top:22px}
 .cols p,.cols li{font-size:15px;color:var(--mute)}.cols ul{padding-left:1.1em;margin:0}
 code{font-size:13px;overflow-wrap:anywhere}
-@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}.fig{min-height:72vh}}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;grid-template-areas:"ctrl" "fig" "detail";gap:12px}
+  .main>.ctrl,.main>.detail{border-radius:10px;padding:14px}.fig{min-height:62vh}}
 @media(max-width:600px){.fig{min-height:480px}.row{grid-template-columns:4.6em minmax(0,1fr) 5em}}
 </style>
 </head>
@@ -97,9 +103,9 @@ code{font-size:13px;overflow-wrap:anywhere}
   <p class="lede">台灣人口流動的互動地圖。三個模式都使用內政部的真實統計：國內遷徙與移民居留自 2018 年起，日夜潮汐為電信信令人口（2020 年 11 月）；各模式都會標明來源。點縣市看它的流入與流出，拖時間軸看逐年變化。</p>
 </div></header>
 
-<main class="band" style="padding-top:0"><div class="wrap main">
+<main class="band" style="padding-top:0"><div class="wrap main loading">
   <div class="fig" id="fig"><div class="load" id="load">載入地圖與資料…</div><svg id="map" role="group" aria-label="台灣縣市人口流動地圖：用 Tab 鍵依北到南移動縣市，Enter 或空白鍵聚焦，Esc 取消"></svg><div class="tip" id="tip"></div></div>
-  <aside class="panel" aria-label="控制面板">
+  <aside class="panel ctrl" aria-label="控制面板">
     <div class="tabs" role="tablist">
       <button role="tab" id="t-migration" aria-selected="true">國內遷徙</button>
       <button role="tab" id="t-immigration" aria-selected="false">移民居留</button>
@@ -108,7 +114,6 @@ code{font-size:13px;overflow-wrap:anywhere}
     <p class="src" id="src"></p>
     <div id="yearBox"><p class="k">年份</p>
       <div class="yr"><b id="yr">2025</b><input type="range" id="slider" min="2015" max="2025" step="1" value="2025" aria-label="年份"><button class="btn" id="play" aria-label="播放">播放</button></div>
-      <p class="note warn" id="yrNote" hidden></p>
     </div>
     <div id="tideBox" hidden><p class="k" id="k-k">時段</p>
       <div class="seg" id="seg-k"><button class="btn" id="night" aria-pressed="true">夜間停留</button><button class="btn" id="day" aria-pressed="false">日間活動</button></div>
@@ -117,6 +122,9 @@ code{font-size:13px;overflow-wrap:anywhere}
       <p class="note" id="tideNote"></p>
     </div>
     <div id="legend" class="legend"></div>
+  </aside>
+  <aside class="panel detail" aria-label="選取結果">
+    <p class="note warn" id="yrNote" hidden></p>
     <div><p class="sel-name" id="selName">全台</p><p class="note" id="selNote" aria-live="polite">點地圖上的縣市可聚焦</p></div>
     <div id="side"></div>
     <p class="note" id="rule"></p>

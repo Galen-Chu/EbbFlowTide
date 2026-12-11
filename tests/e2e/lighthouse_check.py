@@ -40,6 +40,17 @@ def check(report: dict) -> list[str]:
         a = report["audits"].get(audit)
         if a:
             print(f"  {a['title']}: {a.get('displayValue', '')}")
+    # 版面跳動與長任務的來源，方便追查（報告本身存成 artifact）
+    for key in ("layout-shifts", "layout-shift-elements"):
+        items = report["audits"].get(key, {}).get("details", {}).get("items", [])
+        for it in items[:5]:
+            node = it.get("node", {})
+            print(f"  shift {it.get('score', it.get('weightedScore', '')):.3f} {node.get('selector', '')} {node.get('snippet', '')[:80]}"
+                  if isinstance(it.get("score", it.get("weightedScore")), (int, float)) else f"  shift {node.get('selector', '')}")
+        if items:
+            break
+    for it in report["audits"].get("long-tasks", {}).get("details", {}).get("items", [])[:5]:
+        print(f"  long task {it.get('duration', 0):.0f} ms {str(it.get('url', ''))[-60:]}")
     return fails
 
 
