@@ -8,7 +8,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const fmt=v=>v==null?'<10':(v<0?'−':'')+Math.abs(Math.round(v)).toLocaleString('zh-TW');
 const probe=document.createElement('i');probe.style.display='none';document.body.append(probe);
 const css=n=>{probe.style.color=`var(${n})`;return getComputedStyle(probe).color};
-const S={mode:'migration',year:0,yearOf:{},sel:null,tide:'night',week:'work',timer:null,town:null,townSel:null,townFeats:null,ready:false};
+const S={mode:'migration',view:'mig',year:0,yearOf:{},sel:null,tide:'night',week:'work',timer:null,town:null,townSel:null,townFeats:null,ready:false};
 // 日夜潮汐的平日／假日取值
 const WK=()=>S.week==='weekend',wkName=()=>WK()?'假日':'平日';
 const nightOf=t=>t&&(WK()?t.night_weekend:t.night),dayOf=t=>t&&(WK()?t.day_weekend:t.day),tripsOf=t=>t&&(WK()?t.trips_weekend:t.trips);
@@ -20,6 +20,14 @@ const M=()=>D.migration,I=()=>D.immigration;
 const LAYER={migration:M,immigration:I,tide:()=>D.tide};
 const yearsOf=m=>LAYER[m]?LAYER[m]().years:D.years;
 function flowsOf(y){return{od:M().od[y],ins:M().ins[y],outs:M().outs[y]}}
+// 人口增減組成：自然增加（出生－死亡）＋社會增加（所有遷入－所有遷出）
+const CH=y=>(M().change||{})[y];
+const natOn=()=>S.mode==='migration'&&S.view==='nat'&&!!CH(S.year);
+const signed=v=>(v>0?'+':'')+fmt(v);
+function comp(b,d,so,P,town=false){if(b==null||d==null)return`<p class="note">出生或死亡數小於 10，不公開人口增減組成。</p>`;
+  const n=b-d,cIn=css('--in'),cOut=css('--out'),pm=v=>P?`（每千人 ${permil(v/P*1000)}）`:'';
+  return rows('人口增減組成',[['自然增加',n],['社會增加',so],['合計',n+so]],v=>v>=0?cIn:cOut,signed)+
+    `<p class="note">自然增加＝出生 ${fmt(b)}－死亡 ${fmt(d)}${pm(n)}；社會增加＝遷入－遷出${pm(so)}。${town?'社會增加含縣市內跨鄉鎮、國外遷入遷出與初設戶籍。':'社會增加含國外遷入遷出與初設戶籍，範圍比跨縣市遷徙大。'}</p>`}
 function sourceHtml(){
   const L=LAYER[S.mode]&&LAYER[S.mode]();
   if(L&&D.meta.layers[S.mode]==='real'){const ds=L.datasets||[L.dataset];const ag=[...new Set(ds.map(d=>d.agency))].join('、');
@@ -112,12 +120,20 @@ function townSpec(){
     note:(c,v)=>{const t=TT[c];return`${wkName()}夜間 ${fmt(nightOf(t))}・日間 ${fmt(dayOf(t))}（${pctFmt(v)}）`},
     detail:(c,cOut)=>rows(`${wkName()}旅次・依時段`,['早晨','中午','午後','晚上'].map((n,i)=>[n,(tripsOf(TT[c])||[])[i]]),cOut)}}
   const MT=S.mode==='migration'&&TD.migration&&TD.migration[S.year];
+  const hasNat=MT&&Object.values(MT).some(t=>t.length>3);
+  const tcomp=(c,cOut)=>{const t=MT[c];return t&&t.length>3?comp(t[3],t[4],t[0]!=null&&t[1]!=null?t[0]-t[1]:null,t[2],true):''};
+  if(MT&&S.view==='nat'&&hasNat){return{
+    val:c=>{const t=MT[c];return t&&t[3]!=null&&t[4]!=null&&t[2]?(t[3]-t[4])/t[2]*1000:null},fv:permil,
+    hi:'自然增加率最高',hiNeg:'自然減少最少',lo:'自然減少最多',what:`顏色為 ${S.year} 年每千人自然增加（出生－死亡）`,
+    tip:c=>{const t=MT[c];return t?`出生 ${fmt(t[3])}<br>死亡 ${fmt(t[4])}<br>人口 ${fmt(t[2])}`:''},
+    note:(c,v)=>{const t=MT[c];return`${S.year} 年　出生 ${fmt(t[3])}・死亡 ${fmt(t[4])}・每千人 ${v==null?'—':permil(v)}`},
+    detail:tcomp}}
   if(MT){return{
     val:c=>{const t=MT[c];return t&&t[0]!=null&&t[1]!=null&&t[2]?(t[0]-t[1])/t[2]*1000:null},fv:permil,
     hi:'淨遷入率最高',lo:'淨遷出率最高',what:`顏色為 ${S.year} 年每千人淨遷入（含跨縣市、縣市內跨鄉鎮、國外與初設戶籍）`,
     tip:c=>{const t=MT[c];return t?`遷入 ${fmt(t[0])}<br>遷出 ${fmt(t[1])}<br>人口 ${fmt(t[2])}`:''},
     note:(c,v)=>{const t=MT[c];return`${S.year} 年　遷入 ${fmt(t[0])}・遷出 ${fmt(t[1])}・每千人 ${v==null?'—':permil(v)}`},
-    detail:()=>''}}
+    detail:hasNat?tcomp:()=>''}}
   return null}
 const hasTowns=()=>S.mode==='tide'?!!D.tide.hasTowns:S.mode==='migration'&&(M().townYears||[]).includes(S.year);
 async function enterTowns(cid){
@@ -155,7 +171,8 @@ function drawTowns(sp,cIn,cOut,land){
     $('selNote').textContent=sp.note(S.townSel,sp.val(S.townSel));side+=sp.detail(S.townSel,cOut)}
   else{$('selName').textContent=`${names[S.town]}・鄉鎮市區`;
     $('selNote').textContent=`${fs.length} 個鄉鎮市區；${sp.what}`;
-    side+=rows(sp.hi,ranked.slice(0,5),cIn,sp.fv)+rows(sp.lo,ranked.slice(-5).reverse(),cOut,sp.fv)}
+    const sc=v=>v>=0?cIn:cOut,hi=sp.hiNeg&&ranked.length&&ranked[0][1]<0?sp.hiNeg:sp.hi;
+    side+=rows(hi,ranked.slice(0,5),sc,sp.fv)+rows(sp.lo,ranked.slice(-5).reverse(),sc,sp.fv)}
   return side}
 
 function draw(){
@@ -172,19 +189,39 @@ function draw(){
   if(S.mode==='migration'){
     const{od,ins,outs}=flowsOf(y);const net=id=>(ins[id]||0)-(outs[id]||0);
     const P=M().pop&&M().pop[y],per=id=>P?net(id)/P[id]*1000:net(id);
-    const mx=d3.max(Object.keys(names),id=>Math.abs(per(id)))||1;
-    fill=id=>{const r=per(id)/mx;return d3.interpolateRgb(land,r>0?cIn:cOut)(Math.min(1,Math.sqrt(Math.abs(r)))*.75)};
+    const C=CH(y),nat=natOn(),townBtn=()=>hasTowns()?`<button class="btn wide" id="townBtn">看${esc(names[S.sel])}的鄉鎮市區</button>`:'';
+    const natv=id=>{const c=C&&C[id];return c&&c[0]!=null&&c[1]!=null?c[0]-c[1]:null};
+    const natPer=id=>{const v=natv(id);return v==null||!P?null:v/P[id]*1000};
+    const val=nat?natPer:per;
+    const mx=d3.max(Object.keys(names),id=>Math.abs(val(id)||0))||1;
+    fill=id=>{const v=val(id);if(v==null)return land;const r=v/mx;return d3.interpolateRgb(land,r>0?cIn:cOut)(Math.min(1,Math.sqrt(Math.abs(r)))*.75)};
+    const ccomp=id=>C?comp(C[id][0],C[id][1],C[id][2],P&&P[id]):'';
     for(const o in od)for(const d in od[o]){const v=od[o][d];if(v==null)continue;
       if(S.sel&&o!==S.sel&&d!==S.sel)continue;arcs.push({o,d,v})}
     arcs.sort((a,b)=>b.v-a.v);arcs=arcs.slice(0,S.sel?24:D.meta.maxArcs);
+    if(nat){arcs=[];
+      legend=`<span><i style="background:${cIn}"></i>出生多於死亡</span><span><i style="background:${cOut}"></i>死亡多於出生</span><span>縣市顏色：每千人自然增加</span>`;
+      const T=k=>sum(Object.fromEntries(Object.keys(names).map(id=>[id,C[id][k]])));
+      if(S.sel){const id=S.sel,c=C[id],v=natv(id);
+        $('selNote').textContent=`${y} 年　出生 ${fmt(c[0])}・死亡 ${fmt(c[1])}・自然增加 ${v==null?'—':signed(v)}${natPer(id)!=null?`（每千人 ${permil(natPer(id))}）`:''}`;
+        side=townBtn()+ccomp(id)}
+      else{const b=T(0),d=T(1),so=T(2);
+        $('selNote').textContent=`${y} 年全國出生 ${fmt(b)}、死亡 ${fmt(d)}，自然增加 ${signed(b-d)}，社會增加 ${signed(so)}`;
+        const ranked=Object.keys(names).map(id=>[names[id],natPer(id)]).filter(d=>d[1]!=null).sort((a,b)=>b[1]-a[1]);
+        const both=Object.keys(names).filter(id=>natv(id)>0&&C[id][2]>0).map(id=>names[id]);
+        const sc=v=>v>=0?cIn:cOut,allNeg=ranked.length&&ranked[0][1]<0;
+        side=rows(allNeg?'自然減少最少':'自然增加率最高',ranked.slice(0,5),sc,permil)+rows('自然減少最多',ranked.slice(-5).reverse(),sc,permil)+
+          `<p class="note">${allNeg?`${y} 年每個縣市都是死亡多於出生。`:''}${both.length?`自然增加與社會增加都是正的：${esc(both.join('、'))}。`:`${y} 年沒有縣市的自然增加與社會增加同時為正。`}</p>`+
+          spark(y,cIn,M().births,'每月全國出生數','人')}}
+    else{
     legend=`<span><i style="background:${cIn}"></i>流入／淨流入</span><span><i style="background:${cOut}"></i>流出／淨流出</span><span>縣市顏色：${P?'每千人淨遷徙':'淨遷徙人數'}</span>`;
     if(S.sel){const id=S.sel;$('selNote').textContent=`${y} 年　遷入 ${fmt(ins[id])}・遷出 ${fmt(outs[id])}・淨 ${net(id)>0?'+':''}${fmt(net(id))}${P?`（每千人 ${per(id)>0?'+':''}${per(id).toFixed(1).replace('-','−')}）`:''}`;
       const top=Object.entries(od).map(([o,r])=>[o,r[id]]).filter(x=>x[1]!=null).sort((a,b)=>b[1]-a[1]).slice(0,6);
       const dest=Object.entries(od[id]||{}).filter(x=>x[1]!=null).sort((a,b)=>b[1]-a[1]).slice(0,6);
-      side=(hasTowns()?`<button class="btn wide" id="townBtn">看${esc(names[S.sel])}的鄉鎮市區</button>`:'')+rows('主要來源縣市',top.map(([o,v])=>[names[o],v]),cIn)+rows('主要去向縣市',dest.map(([d,v])=>[names[d],v]),cOut)}
+      side=townBtn()+rows('主要來源縣市',top.map(([o,v])=>[names[o],v]),cIn)+rows('主要去向縣市',dest.map(([d,v])=>[names[d],v]),cOut)+ccomp(id)}
     else{$('selNote').textContent=`${y} 年跨縣市遷徙 ${fmt(sum(ins))} 人次`;
       const ranked=Object.keys(names).map(id=>[names[id],net(id)]).sort((a,b)=>b[1]-a[1]);
-      side=rows('淨流入最多',ranked.slice(0,5),cIn)+rows('淨流出最多',ranked.slice(-5).reverse().map(([n,v])=>[n,-v]),cOut)+spark(y,cIn)}
+      side=rows('淨流入最多',ranked.slice(0,5),cIn)+rows('淨流出最多',ranked.slice(-5).reverse().map(([n,v])=>[n,-v]),cOut)+spark(y,cIn)}}
     $('rule').textContent='規則：按年加總後小於 10 的格子不公開；任一縣市只藏一格時再多藏一格；一次最多 '+D.meta.maxArcs+' 條流線。';
     if(inTowns){side=drawTowns(tsp,cIn,cOut,land);arcs=[]}
   }else if(S.mode==='immigration'){
@@ -232,11 +269,13 @@ function draw(){
   $('legend').innerHTML=legend;$('side').innerHTML=side;
   if($('townBtn'))$('townBtn').onclick=()=>enterTowns(S.sel);
   if($('townBack'))$('townBack').onclick=exitTowns;
-  $('yr').textContent=y;$('yearBox').hidden=S.mode==='tide';$('tideBox').hidden=S.mode!=='tide';
+  $('yr').textContent=y;$('yearBox').hidden=S.mode==='tide';
+  $('viewBox').hidden=!(S.mode==='migration'&&CH(y));for(const v of['mig','nat'])$('v-'+v).setAttribute('aria-pressed',S.view===v);$('tideBox').hidden=S.mode!=='tide';
   const src=sourceHtml();$('src').className='src '+src.cls;$('src').innerHTML=src.html;
   let note=null;if(S.mode==='migration'){const parts=[];
     if(M().scope&&M().scope[y]==='municipal')parts.push('這一年的流線只顯示與六都相關的流向（遷入遷出統計只拆到六都；完整縣市流向自 2024 年起）。');
     if(M().months[y]<12)parts.push(`只有 ${M().months[y]} 個月的資料。`);
+    const gap=(M().changeGaps||{})[y];if(gap)parts.push(`${gap.map(p=>`${+p.slice(5)} 月`).join('、')}的出生、死亡資料官方查無，這一年不拆自然增加與社會增加。`);
     if(M().notes[y])parts.push(M().notes[y]);note=parts.join(' ')||null}
   else if(S.mode==='immigration')note=I().notes[y]||null;
   $('yrNote').hidden=!note;$('yrNote').textContent=note||'';
@@ -244,11 +283,13 @@ function draw(){
   for(const m of['migration','immigration','tide'])$('t-'+m).setAttribute('aria-selected',S.mode===m);
   writeHash()}
 
-function rows(title,data,color,f=fmt){const mx=d3.max(data,d=>Math.abs(d[1]||0))||1;
-  return`<div><p class="k">${esc(title)}</p><div class="rows">${data.map(([n,v])=>`<div class="row"><span>${esc(n)}</span><span class="bar" style="width:${v==null?2:Math.max(2,Math.abs(v)/mx*100)}%;background:${color}"></span><span class="v">${esc(v==null?'<10':f(v))}</span></div>`).join('')}</div></div>`}
+function rows(title,data,color,f=fmt){const mx=d3.max(data,d=>Math.abs(d[1]||0))||1,col=v=>typeof color==='function'?color(v):color;
+  return`<div><p class="k">${esc(title)}</p><div class="rows">${data.map(([n,v])=>`<div class="row"><span>${esc(n)}</span><span class="bar" style="width:${v==null?2:Math.max(2,Math.abs(v)/mx*100)}%;background:${col(v)}"></span><span class="v">${esc(v==null?'<10':f(v))}</span></div>`).join('')}</div></div>`}
 
 function tip(e,id){const t=$('tip'),y=S.year;let h=`<b>${esc(names[id])}</b><br>`;
-  if(S.mode==='migration'){const{ins,outs}=flowsOf(y),n=(ins[id]||0)-(outs[id]||0),P=M().pop&&M().pop[y];h+=`遷入 ${fmt(ins[id])}<br>遷出 ${fmt(outs[id])}<br>淨 ${n>0?'+':''}${fmt(n)}${P?`（每千人 ${(n/P[id]*1000).toFixed(1).replace('-','−')}）`:''}`}
+  if(natOn()){const c=CH(y)[id],P=M().pop&&M().pop[y],v=c[0]!=null&&c[1]!=null?c[0]-c[1]:null;
+    h+=`出生 ${fmt(c[0])}<br>死亡 ${fmt(c[1])}<br>自然增加 ${v==null?'—':signed(v)}${v!=null&&P?`（每千人 ${permil(v/P[id]*1000)}）`:''}`}
+  else if(S.mode==='migration'){const{ins,outs}=flowsOf(y),n=(ins[id]||0)-(outs[id]||0),P=M().pop&&M().pop[y];h+=`遷入 ${fmt(ins[id])}<br>遷出 ${fmt(outs[id])}<br>淨 ${n>0?'+':''}${fmt(n)}${P?`（每千人 ${(n/P[id]*1000).toFixed(1).replace('-','−')}）`:''}`}
   else if(S.mode==='immigration'){const v=I().counties[y][id].total;h+=`外來人口居留 ${fmt(v)}<br>每千人 ${v==null?'—':(v/I().pop[y][id]*1000).toFixed(1)}`}
   else{const t=D.tide.counties[id];h+=`${wkName()}夜間 ${fmt(nightOf(t))}<br>${wkName()}日間 ${fmt(dayOf(t))}`+(t.registered?`<br>戶籍 ${fmt(t.registered)}`:'')}
   t.innerHTML=h;const b=$('fig').getBoundingClientRect();
@@ -259,7 +300,7 @@ function setMode(m){stop();S.mode=m;S.sel=null;S.town=null;S.townSel=null;syncYe
 // ---- 網址記錄畫面狀態，可直接分享：#mode=tide&c=A&town=1&t=63000010&k=day&w=weekend ----
 const MODES=['migration','immigration','tide'];
 function stateHash(){const p=new URLSearchParams();p.set('mode',S.mode);
-  if(S.mode!=='tide')p.set('y',S.year);
+  if(S.mode!=='tide')p.set('y',S.year);if(S.mode==='migration'&&S.view!=='mig')p.set('v',S.view);
   else{if(S.tide!=='night')p.set('k',S.tide);if(S.week!=='work')p.set('w',S.week)}
   if(S.sel)p.set('c',S.sel);if(S.town)p.set('town','1');if(S.townSel)p.set('t',S.townSel);
   return'#'+p.toString()}
@@ -272,7 +313,7 @@ function syncTideButtons(){for(const k of['night','day'])$(k).setAttribute('aria
 function applyState(q){
   stop();if(MODES.includes(q.mode))S.mode=q.mode;syncYears();
   const ys=yearsOf(S.mode)||[];if(q.y&&ys.includes(+q.y)){S.year=S.yearOf[S.mode]=+q.y;$('slider').value=S.year}
-  if(['night','day'].includes(q.k))S.tide=q.k;if(['work','weekend'].includes(q.w))S.week=q.w;syncTideButtons();
+  S.view=q.v==='nat'?'nat':'mig';if(['night','day'].includes(q.k))S.tide=q.k;if(['work','weekend'].includes(q.w))S.week=q.w;syncTideButtons();
   S.sel=names[q.c]?q.c:null;S.town=null;S.townSel=null;S.townFeats=null}
 async function applyTowns(q){
   if(S.sel&&(q.town||q.t)&&hasTowns()){await enterTowns(S.sel);
@@ -291,6 +332,7 @@ $('play').onclick=()=>{if(S.timer){stop();return}
   S.timer=setInterval(()=>{S.year=S.yearOf[S.mode]=S.year+1;$('slider').value=S.year;draw();if(S.year>=last)stop()},1100)};
 for(const k of['night','day'])$(k).onclick=()=>{S.tide=k;syncTideButtons();draw()};
 for(const w of['work','weekend'])$(w).onclick=()=>{S.week=w;syncTideButtons();draw()};
+for(const v of['mig','nat'])$('v-'+v).onclick=()=>{S.view=v;draw()};
 
 Promise.all([fetch('data/flows.json').then(r=>r.json()),fetch('data/counties.json').then(r=>r.json())]).then(([data,topo])=>{
   D=data;

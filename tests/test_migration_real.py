@@ -112,3 +112,63 @@ def test_real_town_codes_match_boundaries_after_merge():
     for f in files:
         codes = {TOWN_MERGE.get(c, c) for c in json.loads(f.read_text(encoding="utf-8"))["towns"]}
         assert codes == atlas, (f.name, sorted(codes ^ atlas))
+
+
+def _vital(b, d):
+    return {"counties": {c: {"birth_total": b, "death_total": d} for c in migration_real.IDS}}
+
+
+def test_change_splits_natural_and_social_only_for_full_years():
+    inout = {p: {"counties": _inout(A={"in_total": 50, "out_total": 30})} for p in ["2024-01", "2024-02", "2025-01"]}
+    pop = {p: {"counties": {c: {"people_total": 1000} for c in migration_real.IDS}} for p in inout}
+    vital = {"2024-01": _vital(12, 5), "2024-02": _vital(8, 15)}  # 2025-01 沒有出生死亡
+    m = migration_real.build(inout, {}, pop, vital=vital)
+    assert list(m["change"]) == ["2024"]
+    assert "changeGaps" not in m  # 2025 整年都沒有出生死亡，不算缺口
+    assert m["change"]["2024"]["A"] == [20, 20, 40]  # 出生 20、死亡 20、社會增加 (50-30)*2
+    assert m["change"]["2024"]["B"] == [20, 20, 0]
+    assert m["births"] == [["2024-01", 12 * 22], ["2024-02", 8 * 22]]
+    assert any("131138" in d["url"] for d in m["datasets"])
+
+
+def test_change_suppresses_small_birth_and_death_counts():
+    inout = {"2024-01": {"counties": _inout()}}
+    pop = {"2024-01": {"counties": {c: {"people_total": 100} for c in migration_real.IDS}}}
+    m = migration_real.build(inout, {}, pop, vital={"2024-01": _vital(3, 12)})
+    assert m["change"]["2024"]["C"] == [None, 12, 0]
+
+
+def test_town_years_adds_births_and_deaths_when_every_month_has_them():
+    import migration_real as mr
+    it = {m: {"towns": {"63000010": {"in_total": 60, "out_total": 20}}} for m in ["2025-01", "2025-02", "2026-01"]}
+    pt = {m: {"towns": {"63000010": {"people_total": 1000}}} for m in it}
+    vt = {m: {"towns": {"63000010": {"birth_total": 6, "death_total": 9}}} for m in ["2025-01", "2025-02"]}
+    out = mr.town_years(it, pt, ["2025", "2026"], vt)
+    assert out["2025"]["63000010"] == [120, 40, 1000, 12, 18]
+    assert out["2026"]["63000010"] == [60, 20, 1000]  # 2026 沒有出生死亡 → 只留三項
+
+
+def test_real_population_change_matches_natural_plus_social():
+    """有出生死亡資料時，年底人口－前一年底人口 ≈ 出生－死亡＋遷入－遷出（差額來自行政區調整等，應很小）。"""
+    import json
+    root = ROOT / "data"
+    if not (root / "vital").is_dir():
+        pytest.skip("尚未補撈出生死亡資料")
+    m = migration_real.load(ROOT)
+    for y, ch in m["change"].items():
+        a, b = root / "pop" / f"{int(y) - 1}-12.json", root / "pop" / f"{y}-12.json"
+        if not (a.exists() and b.exists()):
+            continue
+        pa, pb = (json.loads(f.read_text(encoding="utf-8"))["counties"] for f in (a, b))
+        for c, (bi, de, so) in ch.items():
+            if bi is None or de is None:
+                continue
+            diff = pb[c]["people_total"] - pa[c]["people_total"] - (bi - de + so)
+            assert abs(diff) <= max(50, pb[c]["people_total"] * 0.0005), (y, c, diff)
+
+
+def test_change_gaps_mark_years_with_missing_months():
+    inout = {p: {"counties": _inout()} for p in ["2022-02", "2022-03", "2022-04"]}
+    pop = {p: {"counties": {c: {"people_total": 100} for c in migration_real.IDS}} for p in inout}
+    m = migration_real.build(inout, {}, pop, vital={"2022-02": _vital(20, 20), "2022-04": _vital(20, 20)})
+    assert m["change"] == {} and m["changeGaps"] == {"2022": ["2022-03"]}
