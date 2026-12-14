@@ -1,0 +1,23 @@
+{
+  "bounds": [
+    119.94873,
+    21.848753,
+    122.049866,
+    25.34899
+  ],
+  "width": 605,
+  "height": 1100,
+  "zoom": 9,
+  "projection": "EPSG:3857",
+  "source": {
+    "name": "內政部 20 公尺網格數值地形模型陰影圖（MOI_HILLSHADE）",
+    "name_en": "MOI 20m DTM Hillshade (MOI_HILLSHADE)",
+    "agency": "內政部國土測繪中心",
+    "agency_en": "National Land Surveying and Mapping Center, MOI",
+    "url": "https://data.gov.tw/dataset/35430",
+    "wmts": "https://wmts.nlsc.gov.tw/wmts",
+    "license": "政府資料開放授權條款第 1 版"
+  },
+  "built": "2026-12-14",
+  "sha256": "88e7e582e0baa692df1223def5331d1776a946217ecbe4ae64549ce8b97becb2"
+}
