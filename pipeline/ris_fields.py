@@ -1,6 +1,6 @@
 """戶政司 API 欄位的中文名稱 → 英文名稱對照。
 
-113 年 8 月（11308，2024 年 8 月）這一期，ODRP011 與 ODRP014 都改用中文欄位名稱，前後各期都是英文。
+113 年 8 月（11308，2024 年 8 月）這一期，ODRP011、ODRP014 與 ODRP060 都改用中文欄位名稱，前後各期都是英文。
 對照表由 11308（中文）與 11505（英文）兩期的欄位依序配對產生，並逐一核對過意義。
 """
 
@@ -290,5 +290,25 @@ CN_TO_EN: dict[str, dict[str, str]] = {
         "99歲-女": "people_age_099_f",
         "100歲以上-男": "people_age_100up_m",
         "100歲以上-女": "people_age_100up_f",
+    },
+    "ODRP060": {
+        "統計年月": "statistic_yyymm",
+        "區域別代碼": "district_code",
+        "區域別": "site_id",
+        "村里名稱": "village",
+        "出生數": "birth_total",
+        "出生數-男": "birth_total_m",
+        "出生數-女": "birth_total_f",
+        "死亡數": "death_total",
+        "死亡數-男": "death_m",
+        "死亡數-女": "death_f",
+        "結婚對數_異性": "marry_pair_OppositeSex",
+        "結婚對數_同性": "marry_pair_SameSex",
+        "結婚對數_同性_男": "marry_pair_SameSex_m",
+        "結婚對數_同性_女": "marry_pair_SameSex_f",
+        "離婚對數_異性": "divorce_pair_OppositeSex",
+        "離婚對數_同性": "divorce_pair_SameSex",
+        "離婚對數_同性_男": "divorce_pair_SameSex_m",
+        "離婚對數_同性_女": "divorce_pair_SameSex_f",
     },
 }

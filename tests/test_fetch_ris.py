@@ -138,3 +138,36 @@ def test_population_towns_do_not_double_count_sex(tmp_path, monkeypatch):
     assert fetch_ris.main(["--dataset", "ODRP014", "--start", "11505", "--out-dir", str(out)]) == 0
     towns = json.loads((tmp_path / "pop-towns" / "2026-05.json").read_text(encoding="utf-8"))["towns"]
     assert towns["63000010"] == {"people_total": 10}
+
+
+VITAL = dict(birth_total=3, birth_total_m=2, birth_total_f=1, death_total=2, death_m=1, death_f=1, marry_pair=1, divorce_pair=0)
+
+
+def test_vital_keeps_only_birth_and_death_totals():
+    out = fetch_ris.aggregate("ODRP010", "10701", all_counties("10701", **VITAL))
+    assert out["A"] == {"birth_total": 3, "death_total": 2}
+
+
+def test_vital_accepts_chinese_field_names_in_odrp060():
+    # ODRP060 在 113 年 8 月同樣改用中文欄名，且結婚、離婚分異性／同性
+    rows = [{"統計年月": "11308", "區域別代碼": f"{code}010001", "區域別": f"{name}某區", "村里名稱": "某里",
+             "出生數": "4", "出生數-男": "2", "出生數-女": "2", "死亡數": "5", "死亡數-男": "3", "死亡數-女": "2",
+             "結婚對數_異性": "1", "結婚對數_同性": "0"} for code, _c, name in COUNTIES]
+    assert fetch_ris.aggregate("ODRP060", "11308", rows)["F"] == {"birth_total": 4, "death_total": 5}
+
+
+def test_vital_datasets_split_at_2020_09_into_one_folder(tmp_path, monkeypatch):
+    asked = []
+
+    def fake_fetch(code, ym):
+        asked.append((code, ym))
+        return all_counties(ym, **VITAL)
+    monkeypatch.setattr(fetch_ris.ris_api, "fetch_all", fake_fetch)
+    monkeypatch.setattr(fetch_ris.time, "sleep", lambda s: None)
+    out = tmp_path / "vital"
+    assert fetch_ris.main(["--dataset", "ODRP010", "--start", "10907", "--end", "10910", "--out-dir", str(out)]) == 0
+    assert fetch_ris.main(["--dataset", "ODRP060", "--start", "10907", "--end", "10910", "--out-dir", str(out)]) == 0
+    assert asked == [("ODRP010", "10907"), ("ODRP010", "10908"), ("ODRP060", "10909"), ("ODRP060", "10910")]
+    assert sorted(f.name for f in out.glob("*.json")) == ["2020-07.json", "2020-08.json", "2020-09.json", "2020-10.json"]
+    towns = json.loads((tmp_path / "vital-towns" / "2020-09.json").read_text(encoding="utf-8"))["towns"]
+    assert towns["63000010"] == {"birth_total": 3, "death_total": 2}

@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       dataset:
-        description: "ODRP011＝遷入遷出；ODRP014＝人口"
+        description: "ODRP011＝遷入遷出；ODRP014＝人口；ODRP010／ODRP060＝出生死亡（109/08 前／後）"
         type: choice
-        options: [ODRP011, ODRP014]
+        options: [ODRP011, ODRP014, ODRP060, ODRP010]
         default: ODRP011
       start:
         description: "起始民國年月（最早 10701）；留空＝最近 3 個月"
@@ -50,7 +50,7 @@ jobs:
           OVERWRITE: ${{ inputs.overwrite }}
           MAX_PERIODS: ${{ inputs.max_periods || '24' }}
         run: |
-          datasets="${DATASET:-ODRP011 ODRP014}"   # 排程時兩個都跑
+          datasets="${DATASET:-ODRP011 ODRP014 ODRP060}"   # 排程時三個都跑（ODRP010 只有 109/08 前，補撈用）
           : > /tmp/summary.md
           for ds in $datasets; do
             args=(--dataset "$ds" --max-periods "$MAX_PERIODS" --summary /tmp/summary-$ds.md)
@@ -65,19 +65,19 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ -z "$(git status --porcelain data/inout data/pop data/inout-towns data/pop-towns)" ]; then
+          if [ -z "$(git status --porcelain data/inout data/pop data/vital data/inout-towns data/pop-towns data/vital-towns)" ]; then
             echo "沒有新的期別，不開 PR"; exit 0
           fi
           branch="data/ris-${GITHUB_RUN_ID}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
-          # 第一次只抓其中一個資料集時，另一個資料夾還不存在
-          mkdir -p data/inout data/pop data/inout-towns data/pop-towns
-          git add data/inout data/pop data/inout-towns data/pop-towns
+          # 第一次只抓其中一個資料集時，其他資料夾還不存在
+          mkdir -p data/inout data/pop data/vital data/inout-towns data/pop-towns data/vital-towns
+          git add data/inout data/pop data/vital data/inout-towns data/pop-towns data/vital-towns
           n=$(git diff --cached --name-only | wc -l)
           git commit -m "Add in/out migration and population data (${n} files)"
           git push -u origin "$branch"
           gh pr create --base main --head "$branch" \
-            --title "資料更新：遷入遷出與人口（${n} 個期別檔）" \
+            --title "資料更新：遷入遷出、人口與出生死亡（${n} 個期別檔）" \
             --body-file /tmp/summary.md

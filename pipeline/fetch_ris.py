@@ -6,6 +6,8 @@
 資料集（107 年 1 月起；更早的期別 API 回傳「查無資料」）：
   ODRP011  現住人口遷入、遷出登記統計 → data/inout/YYYY-MM.json（所有數值欄位，男女合計）
   ODRP014  村里戶數、單一年齡人口     → data/pop/YYYY-MM.json（戶數與人口總數）
+  ODRP010  村里出生、死亡（107/01–109/08） → data/vital/YYYY-MM.json（只留出生、死亡總數）
+  ODRP060  同上，含同婚（109/09 起）     → data/vital/（同一份時間序列；ODRP010 之後只剩零星期別）
 
 每期：抓所有分頁 → 驗證 → 依村里代碼前 5 碼加總到縣市 → 寫檔。
 任何一期驗證失敗，整批以非 0 結束且不寫檔；API 回「查無資料」視為尚未發布。
@@ -52,6 +54,26 @@ DATASETS = {
         "page": "https://data.gov.tw/dataset/77132",
         "required": ["household_no", "people_total", "people_total_m", "people_total_f"],
         "keep": ["household_no", "people_total"],
+    },
+    "ODRP010": {
+        "out_dir": ROOT / "data" / "vital",
+        "town_dir": ROOT / "data" / "vital-towns",
+        "town_keep": ["birth_total", "death_total"],
+        "name": "各村(里)戶籍人口統計月報表（出生、死亡）",
+        "page": "https://data.gov.tw/dataset/77140",
+        "required": ["birth_total", "death_total"],
+        "keep": ["birth_total", "death_total"],  # 結婚、離婚對數不用
+        "until": "10908",
+    },
+    "ODRP060": {
+        "out_dir": ROOT / "data" / "vital",
+        "town_dir": ROOT / "data" / "vital-towns",
+        "town_keep": ["birth_total", "death_total"],
+        "name": "各村(里)人口統計月報表（含同婚；出生、死亡）",
+        "page": "https://data.gov.tw/dataset/131138",
+        "required": ["birth_total", "death_total"],
+        "keep": ["birth_total", "death_total"],
+        "from": "10909",
     },
 }
 
@@ -165,6 +187,12 @@ def summarize(dataset: str, records: list[dict], pending: list[str], skipped: li
                 ins = sum(c.get("in_total", 0) for c in r["counties"].values())
                 outs = sum(c.get("out_total", 0) for c in r["counties"].values())
                 lines.append(f"| {r['period']} | {r['records']:,} | {ins:,} | {outs:,} |")
+        elif dataset in ("ODRP010", "ODRP060"):
+            lines += ["| 期別 | 村里筆數 | 全國出生 | 全國死亡 |", "| --- | ---: | ---: | ---: |"]
+            for r in records:
+                b = sum(c.get("birth_total", 0) for c in r["counties"].values())
+                d = sum(c.get("death_total", 0) for c in r["counties"].values())
+                lines.append(f"| {r['period']} | {r['records']:,} | {b:,} | {d:,} |")
         else:
             lines += ["| 期別 | 村里筆數 | 全國人口 | 全國戶數 |", "| --- | ---: | ---: | ---: |"]
             for r in records:
@@ -195,6 +223,11 @@ def main(argv: list[str] | None = None) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     town_dir.mkdir(parents=True, exist_ok=True)
     periods = roc_periods(a.start, a.end or a.start) if a.start else recent_periods(date.today())
+    lo, hi = DATASETS[a.dataset].get("from"), DATASETS[a.dataset].get("until")
+    outside = [p for p in periods if (lo and p < lo) or (hi and p > hi)]
+    if outside:
+        print(f"{a.dataset} 只涵蓋 {lo or '最早'}–{hi or '最新'}，略過 {len(outside)} 期：{', '.join(outside[:6])}{'…' if len(outside) > 6 else ''}")
+        periods = [p for p in periods if p not in outside]
     done = lambda p: all((d / f"{roc_yyymm_to_iso(p)}.json").exists() for d in (out_dir, town_dir))  # noqa: E731
     skipped = [p for p in periods if done(p) and not a.overwrite]
     todo = [p for p in periods if p not in skipped]
