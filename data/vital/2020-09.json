@@ -1,0 +1,98 @@
+{
+ "period": "2020-09",
+ "dataset": "ODRP060",
+ "source": "https://data.gov.tw/dataset/131138",
+ "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/10909",
+ "records": 7760,
+ "fetched_at": "2026-12-14T01:40:16Z",
+ "counties": {
+  "A": {
+   "birth_total": 1551,
+   "death_total": 1367
+  },
+  "F": {
+   "birth_total": 2087,
+   "death_total": 1984
+  },
+  "C": {
+   "birth_total": 211,
+   "death_total": 222
+  },
+  "H": {
+   "birth_total": 1806,
+   "death_total": 1024
+  },
+  "O": {
+   "birth_total": 286,
+   "death_total": 212
+  },
+  "J": {
+   "birth_total": 354,
+   "death_total": 301
+  },
+  "K": {
+   "birth_total": 230,
+   "death_total": 379
+  },
+  "B": {
+   "birth_total": 1663,
+   "death_total": 1388
+  },
+  "N": {
+   "birth_total": 991,
+   "death_total": 838
+  },
+  "M": {
+   "birth_total": 268,
+   "death_total": 412
+  },
+  "P": {
+   "birth_total": 348,
+   "death_total": 594
+  },
+  "I": {
+   "birth_total": 119,
+   "death_total": 152
+  },
+  "Q": {
+   "birth_total": 242,
+   "death_total": 426
+  },
+  "D": {
+   "birth_total": 927,
+   "death_total": 1212
+  },
+  "E": {
+   "birth_total": 1666,
+   "death_total": 1784
+  },
+  "T": {
+   "birth_total": 392,
+   "death_total": 649
+  },
+  "G": {
+   "birth_total": 246,
+   "death_total": 315
+  },
+  "U": {
+   "birth_total": 198,
+   "death_total": 270
+  },
+  "V": {
+   "birth_total": 113,
+   "death_total": 197
+  },
+  "X": {
+   "birth_total": 60,
+   "death_total": 81
+  },
+  "W": {
+   "birth_total": 87,
+   "death_total": 62
+  },
+  "Z": {
+   "birth_total": 9,
+   "death_total": 7
+  }
+ }
+}
