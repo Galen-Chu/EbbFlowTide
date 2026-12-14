@@ -625,3 +625,57 @@ def test_csv_download_all_modes_and_privacy(page):
     assert page.errors == []
 
 
+def test_hillshade_lazy_load_toggle_and_roundtrip(browser, base_url):
+    pg = browser.new_page(viewport={"width": 1280, "height": 900})
+    errors: list[str] = []
+    urls: list[str] = []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    pg.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    pg.on("request", lambda r: urls.append(r.url))
+    libs = os.environ.get("LOCAL_LIBS")
+    if libs:
+        pg.route("**/d3.min.js", lambda r: r.fulfill(path=f"{libs}/d3/dist/d3.min.js"))
+        pg.route("**/topojson.min.js", lambda r: r.fulfill(path=f"{libs}/topojson/dist/topojson.min.js"))
+        pg.route("**/fonts.googleapis.com/**", lambda r: r.fulfill(body="", content_type="text/css"))
+    pg.goto(base_url)
+    pg.wait_for_selector("path.county")
+    # 首次載入不抓山影底圖，維持首屏效能
+    assert pg.get_attribute("#hillBtn", "aria-pressed") == "false"
+    assert not any(u.endswith(("hillshade.json", "hillshade.webp")) for u in urls)
+    assert pg.locator("image.hill").count() == 0
+
+    # 開啟山影底圖：延遲載入並疊加在縣市上、不擋點擊
+    pg.click("#hillBtn")
+    pg.wait_for_selector("image.hill")
+    assert pg.get_attribute("#hillBtn", "aria-pressed") == "true"
+    assert "h=1" in pg.evaluate("location.hash")
+    assert pg.get_attribute("image.hill", "clip-path") == "url(#clipLand)"
+    assert float(pg.get_attribute("image.hill", "width")) > 50
+    # 點選臺中市不被山影圖層攔截
+    x, y = pg.evaluate("""()=>{const p=[...document.querySelectorAll('path.county')].find(p=>p.getAttribute('aria-label')==='臺中市');
+        const b=p.getBoundingClientRect();return[b.x+b.width/2,b.y+b.height/2]}""")
+    pg.mouse.click(x, y)
+    assert pg.inner_text("#selName") == "臺中市"
+    # 下鑽到鄉鎮時山影改裁切到 #clipTown
+    pg.click("#townBtn")
+    pg.wait_for_selector("path.town")
+    assert pg.get_attribute("image.hill", "clip-path") == "url(#clipTown)"
+    # 英文版文案與關閉山影
+    pg.click("#langBtn")
+    assert pg.inner_text("#hillBtn") == "20m Hillshade"
+    pg.click("#hillBtn")
+    assert pg.get_attribute("#hillBtn", "aria-pressed") == "false"
+    assert pg.locator("image.hill").count() == 0
+    assert "h=" not in pg.evaluate("location.hash")
+    assert errors == []
+    pg.close()
+
+    # 網址 #mode=migration&h=1 來回還原
+    pg2 = open_hash(browser, base_url, "#mode=migration&h=1")
+    pg2.wait_for_selector("image.hill")
+    assert pg2.get_attribute("#hillBtn", "aria-pressed") == "true"
+    assert pg2.errors == []
+    pg2.close()
+
+
+

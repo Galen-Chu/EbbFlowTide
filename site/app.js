@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const probe=document.createElement('i');probe.style.display='none';document.body.append(probe);
 const css=n=>{probe.style.color=`var(${n})`;return getComputedStyle(probe).color};
-const S={mode:'migration',view:'mig',lang:'zh',year:0,yearOf:{},sel:null,tide:'night',week:'work',timer:null,town:null,townSel:null,townFeats:null,ready:false};
+const S={mode:'migration',view:'mig',lang:'zh',hill:false,year:0,yearOf:{},sel:null,tide:'night',week:'work',timer:null,town:null,townSel:null,townFeats:null,ready:false};
 const isEn=()=>S.lang==='en';
 const fmt=v=>v==null?'<10':(v<0?'−':'')+Math.abs(Math.round(v)).toLocaleString(isEn()?'en-US':'zh-TW');
 // ---- 雙語文字（只翻譯介面文字，不動資料檔） ----
@@ -42,10 +42,11 @@ const STATIC_HTML={zh:{},en:{
   't-migration':'Migration','t-immigration':'Residency','t-tide':'Day/Night',
   'k-year':'Year','k-view':'County shading','v-mig':'Net migration','v-nat':'Natural change',
   'k-k':'Time of day',night:'Nighttime',day:'Daytime','k-week':'Weekday / Weekend',work:'Weekday',weekend:'Weekend',
+  'k-hill':'Terrain basemap',hillBtn:'20m Hillshade',
   share:'Copy link to this view',csvBtn:'Download data (CSV)',
   'col-how':'<h2>How the data is built</h2><p>GitHub Actions periodically downloads official open data from the Ministry of the Interior (Department of Household Registration, National Immigration Agency, and Department of Statistics), validates schemas, aggregates counts, applies privacy rules, and generates static files for this site. Pure static site: no backend, no login, no location tracking.</p><p class="note">v1.0.0 · Code <a href="https://github.com/Galen-Chu/EbbFlowTide/blob/main/LICENSE">MIT License</a> · <a href="https://github.com/Galen-Chu/EbbFlowTide">Source</a></p>',
   'col-privacy':'<h2>Privacy rules enforced in code</h2><ul><li>Cells under 10 after annual aggregation are suppressed and shown as "&lt;10"</li><li>Secondary suppression hides a second cell whenever only one cell in a county row or column is suppressed, preventing subtraction recovery</li><li>Foreign residency is published at county level as totals only; status and nationality breakdowns are national totals only</li><li>Overstay data is excluded; at most 40 flow arcs are drawn at once</li></ul>',
-  'col-sources':'<h2>Data sources</h2><p>Domestic migration (official): MOI Dept. of Household Registration in/out migration registration (since 2018), inter-county migration by sex (since Aug 2023), village households &amp; population by age, and village births &amp; deaths (natural change = births − deaths; net migration = in − out), under Taiwan Open Government Data License v1. Foreign residency (official): MOI National Immigration Agency foreign residents by county &amp; sex (month-end valid ARC/APRC holders via MOI Statistics Query); per-1,000 rates use same-month household-registered population; status breakdowns are national only. By nationality (official, national only): NIA foreign residents by nationality &amp; occupation (year-end, foreign passport holders). Day/Night tide (official): MOI Dept. of Statistics telecom signaling population (Nov 2020; using the edition matching the MOI press release and reconciled with township totals), compared against same-month registered population. Map boundaries: taiwan-atlas (NLSC/MOI).</p>'}};
+  'col-sources':'<h2>Data sources</h2><p>Domestic migration (official): MOI Dept. of Household Registration in/out migration registration (since 2018), inter-county migration by sex (since Aug 2023), village households &amp; population by age, and village births &amp; deaths (natural change = births − deaths; net migration = in − out), under Taiwan Open Government Data License v1. Foreign residency (official): MOI National Immigration Agency foreign residents by county &amp; sex (month-end valid ARC/APRC holders via MOI Statistics Query); per-1,000 rates use same-month household-registered population; status breakdowns are national only. By nationality (official, national only): NIA foreign residents by nationality &amp; occupation (year-end, foreign passport holders). Day/Night tide (official): MOI Dept. of Statistics telecom signaling population (Nov 2020; using the edition matching the MOI press release and reconciled with township totals), compared against same-month registered population. Map boundaries: taiwan-atlas (NLSC/MOI). Hillshade basemap: MOI 20m DTM Hillshade (MOI_HILLSHADE, NLSC, static basemap).</p>'}};
 const STATIC_ATTRS={zh:{},en:{
   map:{'aria-label':'Interactive map of Taiwan population flows: press Tab to move north to south across counties, Enter or Space to select, Esc to clear'},
   ctrlPanel:{'aria-label':'Controls'},detailPanel:{'aria-label':'Selection details'},
@@ -71,7 +72,7 @@ function trImmNote(y,s){
 const WK=()=>S.week==='weekend',wkName=()=>isEn()?(WK()?'Weekend':'Weekday'):(WK()?'假日':'平日');
 const nightOf=t=>t&&(WK()?t.night_weekend:t.night),dayOf=t=>t&&(WK()?t.day_weekend:t.day),tripsOf=t=>t&&(WK()?t.trips_weekend:t.trips);
 const hasWeekend=()=>D&&D.tide&&Object.values(D.tide.counties).some(t=>t.night_weekend!=null);
-let D,feats,cent={},names={},namesEn={},pops={},svg,gLand,gArc,gBub,gLbl,gTown,W=0,H=0,townTopo=null,TD=null;
+let D,feats,cent={},names={},namesEn={},pops={},svg,gDefs,gLand,gHill,gArc,gBub,gLbl,gTown,gTownHill,W=0,H=0,townTopo=null,TD=null,hillMeta=null,hillReq=null,mainProj=null;
 const cName=id=>isEn()?(namesEn[id]||names[id]||id):(names[id]||id);
 const cShort=id=>{if(!isEn())return names[id]||id;
   if(id==='J')return'Hsinchu Co.';if(id==='Q')return'Chiayi Co.';
@@ -124,12 +125,25 @@ function insetCore(f){
   const near=parts.filter(q=>d3.geoDistance(c0,d3.geoCentroid(q))*6371<60);
   return{type:'Feature',geometry:{type:'MultiPolygon',coordinates:near.map(q=>q.geometry.coordinates)}}}
 
+// ---- 20 公尺 DTM 山影底圖（靜態 WebP，按下開關或網址 h=1 才載入，不影響首次載入效能） ----
+async function ensureHill(){
+  if(hillMeta)return hillMeta;
+  if(!hillReq)hillReq=fetch('data/hillshade.json').then(r=>r.json()).then(m=>(hillMeta=m));
+  return hillReq}
+function placeHill(g,clipId,proj,show){
+  if(!show||!hillMeta||!proj){g.selectAll('image').remove();return}
+  const[w,s,e,n]=hillMeta.bounds,[x0,y0]=proj([w,n]),[x1,y1]=proj([e,s]);
+  g.selectAll('image').data([0]).join('image').attr('class','hill').attr('href','data/hillshade.webp')
+    .attr('x',x0).attr('y',y0).attr('width',x1-x0).attr('height',y1-y0)
+    .attr('preserveAspectRatio','none').attr('clip-path',`url(#${clipId})`)}
+
 function layout(){
   const fig=$('fig');W=fig.clientWidth;H=fig.clientHeight;
   svg.attr('viewBox',`0 0 ${W} ${H}`);
   const main=feats.filter(f=>!'WZ'.includes(f.id));
   const pad=Math.max(16,W*.03);
   const proj=d3.geoMercator().fitExtent([[pad+W*.12,pad],[W-pad,H-pad]],{type:'FeatureCollection',features:main});
+  mainProj=proj;
   const bw=Math.min(110,W*.2),bh=bw*.8;
   const boxes={Z:[pad,pad],W:[pad,pad+bh+28]};
   const paths={};
@@ -140,6 +154,8 @@ function layout(){
     const c=boxes[f.id]?[boxes[f.id][0]+bw/2,boxes[f.id][1]+bh/2]:proj(d3.geoCentroid(f));
     if(f.id==='F')c[1]+=14; // 新北中心移出台北
     cent[f.id]=c}
+  gDefs.selectAll('clipPath#clipLand').data([0]).join('clipPath').attr('id','clipLand')
+    .selectAll('path').data(feats.filter(f=>!'WZX'.includes(f.id)),f=>f.id).join('path').attr('d',f=>paths[f.id](f));
   gLand.selectAll('rect.inset').data(Object.entries(boxes)).join('rect').attr('class','inset')
     .attr('x',d=>d[1][0]).attr('y',d=>d[1][1]).attr('width',bw).attr('height',bh).attr('rx',6);
   const pick=id=>{S.sel=S.sel===id?null:id;S.town=null;draw()};
@@ -228,7 +244,9 @@ function townTip(e,code){const sp=townSpec();if(!sp)return;
   el.style.left=Math.min(e.clientX-b.left+14,b.width-200)+'px';el.style.top=(e.clientY-b.top+14)+'px';el.style.opacity=1}
 function drawTowns(sp,cIn,cOut,land){
   const fs=S.townFeats,pad=Math.max(20,W*.04);
-  const gp=d3.geoPath(d3.geoMercator().fitExtent([[pad,pad],[W-pad,H-pad]],{type:'FeatureCollection',features:fs}));
+  const tProj=d3.geoMercator().fitExtent([[pad,pad],[W-pad,H-pad]],{type:'FeatureCollection',features:fs}),gp=d3.geoPath(tProj);
+  gDefs.selectAll('clipPath#clipTown').data([0]).join('clipPath').attr('id','clipTown')
+    .selectAll('path').data(fs,f=>f.id).join('path').attr('d',gp);
   const mx=d3.max(fs,f=>Math.abs(sp.val(f.id)||0))||1;
   const fillT=c=>{const v=sp.val(c);return v==null?land:d3.interpolateRgb(land,v>=0?cIn:cOut)(Math.min(1,Math.sqrt(Math.abs(v)/mx))*.85)};
   const pickT=c=>{S.townSel=S.townSel===c?null:c;draw()};
@@ -242,6 +260,7 @@ function drawTowns(sp,cIn,cOut,land){
       else if(e.key==='Escape'){e.preventDefault();if(S.townSel){S.townSel=null;draw()}else exitTowns()}})
     .on('focus',(e,f)=>{const r=e.currentTarget.getBoundingClientRect();townTip({clientX:r.left+r.width/2,clientY:r.top+r.height/2},f.id)})
     .on('blur',hide).on('mousemove',(e,f)=>townTip(e,f.id)).on('mouseleave',hide);
+  placeHill(gTownHill,'clipTown',tProj,S.hill&&!'WZX'.includes(S.town));
   const ranked=fs.map(f=>[tName(f.id),sp.val(f.id)]).filter(d=>d[1]!=null).sort((a,b)=>b[1]-a[1]);
   let side=`<button class="btn wide" id="townBack">${isEn()?'← Back to counties (Esc)':'← 返回縣市（Esc）'}</button>`;
   if(S.townSel){$('selName').textContent=`${cName(S.town)} ${tName(S.townSel)}`;
@@ -256,8 +275,11 @@ function draw(){
   const y=S.year,cIn=css('--in'),cOut=css('--out'),land=css('--land');
   const tsp=S.town&&S.townFeats?townSpec():null,inTowns=!!tsp;
   if(S.town&&!tsp){S.town=null;S.townSel=null;S.townFeats=null}  // 換到沒有鄉鎮資料的年份或模式
-  for(const g of[gLand,gArc,gBub,gLbl])g.style('display',inTowns?'none':null);
-  gTown.style('display',inTowns?null:'none');if(!inTowns)gTown.selectAll('*').remove();
+  for(const g of[gLand,gHill,gArc,gBub,gLbl])g.style('display',inTowns?'none':null);
+  gTown.style('display',inTowns?null:'none');gTownHill.style('display',inTowns?null:'none');
+  if(!inTowns){gTown.selectAll('*').remove();gTownHill.selectAll('*').remove()}
+  placeHill(gHill,'clipLand',mainProj,S.hill&&!inTowns);
+  $('hillBtn').setAttribute('aria-pressed',String(S.hill));
   for(const el of[$('seg-k'),$('k-k')])el.style.display=inTowns?'none':'';
   $('weekBox').hidden=!hasWeekend();
   d3.selectAll('.county').classed('sel',f=>f.id===S.sel).attr('aria-pressed',f=>String(f.id===S.sel));
@@ -380,13 +402,13 @@ function tip(e,id){const t=$('tip'),y=S.year;let h=`<b>${esc(cName(id))}</b><br>
 
 function setMode(m){stop();S.mode=m;S.sel=null;S.town=null;S.townSel=null;syncYears();draw()}
 
-// ---- 網址記錄畫面狀態，可直接分享：#mode=tide&c=A&town=1&t=63000010&k=day&w=weekend&lang=en ----
+// ---- 網址記錄畫面狀態，可直接分享：#mode=tide&c=A&town=1&t=63000010&k=day&w=weekend&h=1&lang=en ----
 const MODES=['migration','immigration','tide'];
 function stateHash(){const p=new URLSearchParams();p.set('mode',S.mode);
   if(S.mode!=='tide')p.set('y',S.year);if(S.mode==='migration'&&S.view!=='mig')p.set('v',S.view);
   else if(S.mode==='tide'){if(S.tide!=='night')p.set('k',S.tide);if(S.week!=='work')p.set('w',S.week)}
   if(S.sel)p.set('c',S.sel);if(S.town)p.set('town','1');if(S.townSel)p.set('t',S.townSel);
-  if(isEn())p.set('lang','en');
+  if(S.hill)p.set('h','1');if(isEn())p.set('lang','en');
   return'#'+p.toString()}
 function writeHash(){if(!S.ready)return;const h=stateHash();if(location.hash!==h)history.replaceState(null,'',h)}
 function readHash(){const h=decodeURIComponent(location.hash.slice(1));if(!h)return{};
@@ -395,7 +417,7 @@ function readHash(){const h=decodeURIComponent(location.hash.slice(1));if(!h)ret
 function syncTideButtons(){for(const k of['night','day'])$(k).setAttribute('aria-pressed',S.tide===k);
   for(const w of['work','weekend'])$(w).setAttribute('aria-pressed',S.week===w)}
 function applyState(q){
-  stop();S.lang=q.lang==='en'?'en':'zh';if(MODES.includes(q.mode))S.mode=q.mode;syncYears();
+  stop();S.lang=q.lang==='en'?'en':'zh';S.hill=q.h==='1';if(MODES.includes(q.mode))S.mode=q.mode;syncYears();
   const ys=yearsOf(S.mode)||[];if(q.y&&ys.includes(+q.y)){S.year=S.yearOf[S.mode]=+q.y;$('slider').value=S.year}
   S.view=q.v==='nat'?'nat':'mig';if(['night','day'].includes(q.k))S.tide=q.k;if(['work','weekend'].includes(q.w))S.week=q.w;syncTideButtons();
   S.sel=names[q.c]?q.c:null;S.town=null;S.townSel=null;S.townFeats=null}
@@ -403,8 +425,10 @@ async function applyTowns(q){
   if(S.sel&&(q.town||q.t)&&hasTowns()){await enterTowns(S.sel);
     if(q.t&&S.townNames[q.t]){S.townSel=q.t;draw()}}}
 window.addEventListener('hashchange',async()=>{if(location.hash===stateHash())return;
-  const q=readHash();applyState(q);applyLang();layout();await applyTowns(q);writeHash()});
+  const q=readHash();applyState(q);applyLang();if(S.hill)await ensureHill().catch(()=>{S.hill=false});
+  layout();await applyTowns(q);writeHash()});
 $('langBtn').onclick=()=>{S.lang=isEn()?'zh':'en';applyLang();layout()};
+$('hillBtn').onclick=()=>{S.hill=!S.hill;if(S.hill)ensureHill().then(draw).catch(()=>{S.hill=false;draw()});else draw()};
 // ---- 處理後資料 CSV 下載（直接由已套用隱私抑制的前端資料產生，不放寬任何粒度或門檻） ----
 const csvCell=v=>{if(v==null)return'';const s=String(v);return/[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
 const sup=v=>v==null?'<10':v;
@@ -487,12 +511,13 @@ Promise.all([fetch('data/flows.json').then(r=>r.json()),fetch('data/counties.jso
   D=data;
   for(const c of D.counties){names[c.id]=c.name;pops[c.id]=c.pop}
   feats=topojson.feature(topo,topo.objects.counties).features.map(f=>{f.id=f.properties.COUNTYID;if(f.properties.COUNTYENG)namesEn[f.id]=f.properties.COUNTYENG;return f});
-  svg=d3.select('#map');gLand=svg.append('g');gArc=svg.append('g');gBub=svg.append('g');gLbl=svg.append('g');gTown=svg.append('g');
+  svg=d3.select('#map');gDefs=svg.append('defs');gLand=svg.append('g');gHill=svg.append('g');gArc=svg.append('g');gBub=svg.append('g');gLbl=svg.append('g');gTown=svg.append('g');gTownHill=svg.append('g');
   $('load').remove();
   const q=readHash();applyState(q);applyLang();layout();
   document.querySelector('.main').classList.remove('loading');
-  // 網址指定鄉鎮時先載入鄉鎮資料；之後才開始把狀態寫回網址，以免覆蓋分享來的網址
-  applyTowns(q).catch(()=>{}).finally(()=>{S.ready=true;writeHash()});
+  // 網址指定鄉鎮或山影底圖時先載入對應檔案；之後才寫回網址，以免覆蓋分享來的網址
+  Promise.all([S.hill?ensureHill().then(draw).catch(()=>{S.hill=false;draw()}):null,applyTowns(q).catch(()=>{})])
+    .finally(()=>{S.ready=true;writeHash()});
   // ResizeObserver 一開始會立刻回呼一次；尺寸沒變就不重畫，避免首次載入畫兩次
   let lastSize=W+'x'+H;
   const ro=new ResizeObserver(()=>{const f=$('fig'),s=f.clientWidth+'x'+f.clientHeight;if(s!==lastSize){lastSize=s;layout()}});ro.observe($('fig'));
