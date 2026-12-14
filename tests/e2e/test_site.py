@@ -10,8 +10,10 @@
 """
 from __future__ import annotations
 
+import csv
 import functools
 import http.server
+import io
 import json
 import os
 import socketserver
@@ -541,4 +543,85 @@ def test_english_url_hash_roundtrip_and_axe(browser, base_url):
                if v["impact"] in ("serious", "critical")]
         assert bad == [], bad
         actx.close()
+
+
+def _download_csv(pg):
+    with pg.expect_download() as dl_info:
+        pg.click("#csvBtn")
+    dl = dl_info.value
+    raw = Path(dl.path()).read_bytes()
+    assert raw.startswith(b"\xef\xbb\xbf"), "CSV 應含 UTF-8 BOM 供試算表正確開啟中文"
+    text = raw.decode("utf-8-sig")
+    rows = list(csv.DictReader(io.StringIO(text)))
+    return dl.suggested_filename, rows
+
+
+def test_csv_download_all_modes_and_privacy(page):
+    d = flows()
+    # 1. 國內遷徙（全台縣市摘要）
+    page.click("#t-migration")
+    y = str(d["migration"]["years"][-1])
+    name, rows = _download_csv(page)
+    assert name == f"ebbflow-migration-{y}-counties.csv"
+    assert len(rows) == 22
+    tp = next(r for r in rows if r["county_id"] == "A")
+    assert int(tp["in_migration"]) == d["migration"]["ins"][y]["A"]
+    assert int(tp["out_migration"]) == d["migration"]["outs"][y]["A"]
+
+    # 2. 國內遷徙（選連江縣 Z，驗證小格與次級抑制保留 <10）
+    i = page.evaluate("[...document.querySelectorAll('path.county')].findIndex(p=>p.getAttribute('aria-label')==='連江縣')")
+    page.locator("path.county").nth(i).dispatch_event("click")
+    name, rows = _download_csv(page)
+    assert name == f"ebbflow-migration-{y}-Z-od.csv"
+    assert rows and all(r["origin_id"] == "Z" or r["dest_id"] == "Z" for r in rows)
+    od = d["migration"]["od"][y]
+    suppressed_in_json = sum(
+        v is None for o, row in od.items() for dest, v in row.items() if o == "Z" or dest == "Z"
+    )
+    suppressed_in_csv = sum(r["count"] == "<10" for r in rows)
+    assert suppressed_in_csv == suppressed_in_json
+    if suppressed_in_json > 0:
+        assert any(r["count"] == "<10" for r in rows)
+
+    # 3. 國內遷徙鄉鎮下鑽
+    page.click("#townBtn")
+    page.wait_for_selector("path.town")
+    name, rows = _download_csv(page)
+    assert name == f"ebbflow-migration-{y}-Z-towns.csv"
+    assert len(rows) == 4  # 連江縣 4 鄉
+
+    # 4. 移民居留（驗證隱私粒度：縣市只有 total，身分別與國籍只給 nation）
+    page.click("#t-immigration")
+    iy = str(d["immigration"]["years"][-1])
+    name, rows = _download_csv(page)
+    assert name == f"ebbflow-immigration-{iy}.csv"
+    county_rows = [r for r in rows if r["level"] == "county"]
+    nation_rows = [r for r in rows if r["level"] == "nation"]
+    assert len(county_rows) == 22
+    assert all(r["category"] == "total" for r in county_rows)
+    assert any(r["category"].startswith("status:") for r in nation_rows)
+    assert any(r["category"].startswith("nationality(") for r in nation_rows)
+    assert not any(r["level"] == "county" and r["category"] != "total" for r in rows)
+
+    # 5. 日夜潮汐（縣市假日＋鄉鎮下鑽）
+    page.click("#t-tide")
+    page.click("#weekend")
+    name, rows = _download_csv(page)
+    assert name == f"ebbflow-tide-{d['tide']['period']}-weekend-counties.csv"
+    assert len(rows) == 22
+    tp_t = next(r for r in rows if r["county_id"] == "A")
+    assert int(tp_t["night_stay"]) == d["tide"]["counties"]["A"]["night_weekend"]
+    i = page.evaluate("[...document.querySelectorAll('path.county')].findIndex(p=>p.getAttribute('aria-label')==='臺北市')")
+    page.locator("path.county").nth(i).dispatch_event("click")
+    page.click("#townBtn")
+    page.wait_for_selector("path.town")
+    name, rows = _download_csv(page)
+    assert name == f"ebbflow-tide-{d['tide']['period']}-weekend-A-towns.csv"
+    assert len(rows) == 12
+
+    # 6. 英文版按鈕文案
+    page.click("#langBtn")
+    assert page.inner_text("#csvBtn") == "Download data (CSV)"
+    assert page.errors == []
+
 
