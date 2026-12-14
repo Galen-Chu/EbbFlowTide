@@ -209,9 +209,9 @@ cd ../site && python -m http.server  # 開 http://localhost:8000
 **其他**
 
 - [x] 程式碼授權：MIT
-- [ ] 把系統分析文件匯出到 `docs/`，讓協作者不必另外取得
+- [x] 整理系統分析與架構文件至 [docs/system-analysis.md](docs/system-analysis.md)，讓協作者與 AI 代理不必另外取得
 
-**長期方向：台灣整體空間地理模型**（人、地、城三層疊在同一條時間軸；詳見系統分析文件）
+**長期方向：台灣整體空間地理模型**（人、地、城三層疊在同一條時間軸；詳見 [docs/system-analysis.md](docs/system-analysis.md)）
 
 - [x] 山影底圖（20 公尺 DTM，只做靜態底圖，不做版本相減；延遲載入 `site/data/hillshade.webp`，由控制面板或網址 `h=1` 開關）
 - [ ] 城市往上長：縣市每年新完工建物的層數組成（內政部使用執照統計）
