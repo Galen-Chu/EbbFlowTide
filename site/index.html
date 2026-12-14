@@ -93,6 +93,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--in);outline-off
 code{font-size:13px;overflow-wrap:anywhere}
 .head-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .lang-btn{border:1px solid var(--rule);background:var(--panel);font-size:14px;font-weight:700;min-width:54px;padding:0 12px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin:0}
 :root[lang=en] .row{grid-template-columns:8.5em minmax(0,1fr) 5.4em}
 @media(max-width:900px){.main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;grid-template-areas:"ctrl" "fig" "detail";gap:12px}
   .main>.ctrl,.main>.detail{border-radius:10px;padding:14px}.fig{min-height:62vh}}
@@ -136,7 +137,8 @@ code{font-size:13px;overflow-wrap:anywhere}
     <div><p class="sel-name" id="selName">全台</p><p class="note" id="selNote" aria-live="polite">點地圖上的縣市可聚焦</p></div>
     <div id="side"></div>
     <p class="note" id="rule"></p>
-    <p><button class="btn" id="share" aria-describedby="shareNote">複製這個畫面的連結</button> <span class="note" id="shareNote" aria-live="polite"></span></p>
+    <div class="actions"><button class="btn" id="share" type="button" aria-describedby="shareNote">複製這個畫面的連結</button><button class="btn" id="csvBtn" type="button" aria-describedby="shareNote">下載目前資料（CSV）</button></div>
+    <p class="note" id="shareNote" aria-live="polite"></p>
   </aside>
 </div></main>
 

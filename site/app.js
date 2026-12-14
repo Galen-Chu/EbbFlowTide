@@ -42,7 +42,7 @@ const STATIC_HTML={zh:{},en:{
   't-migration':'Migration','t-immigration':'Residency','t-tide':'Day/Night',
   'k-year':'Year','k-view':'County shading','v-mig':'Net migration','v-nat':'Natural change',
   'k-k':'Time of day',night:'Nighttime',day:'Daytime','k-week':'Weekday / Weekend',work:'Weekday',weekend:'Weekend',
-  share:'Copy link to this view',
+  share:'Copy link to this view',csvBtn:'Download data (CSV)',
   'col-how':'<h2>How the data is built</h2><p>GitHub Actions periodically downloads official open data from the Ministry of the Interior (Department of Household Registration, National Immigration Agency, and Department of Statistics), validates schemas, aggregates counts, applies privacy rules, and generates static files for this site. Pure static site: no backend, no login, no location tracking.</p><p class="note">v1.0.0 · Code <a href="https://github.com/Galen-Chu/EbbFlowTide/blob/main/LICENSE">MIT License</a> · <a href="https://github.com/Galen-Chu/EbbFlowTide">Source</a></p>',
   'col-privacy':'<h2>Privacy rules enforced in code</h2><ul><li>Cells under 10 after annual aggregation are suppressed and shown as "&lt;10"</li><li>Secondary suppression hides a second cell whenever only one cell in a county row or column is suppressed, preventing subtraction recovery</li><li>Foreign residency is published at county level as totals only; status and nationality breakdowns are national totals only</li><li>Overstay data is excluded; at most 40 flow arcs are drawn at once</li></ul>',
   'col-sources':'<h2>Data sources</h2><p>Domestic migration (official): MOI Dept. of Household Registration in/out migration registration (since 2018), inter-county migration by sex (since Aug 2023), village households &amp; population by age, and village births &amp; deaths (natural change = births − deaths; net migration = in − out), under Taiwan Open Government Data License v1. Foreign residency (official): MOI National Immigration Agency foreign residents by county &amp; sex (month-end valid ARC/APRC holders via MOI Statistics Query); per-1,000 rates use same-month household-registered population; status breakdowns are national only. By nationality (official, national only): NIA foreign residents by nationality &amp; occupation (year-end, foreign passport holders). Day/Night tide (official): MOI Dept. of Statistics telecom signaling population (Nov 2020; using the edition matching the MOI press release and reconciled with township totals), compared against same-month registered population. Map boundaries: taiwan-atlas (NLSC/MOI).</p>'}};
@@ -405,9 +405,72 @@ async function applyTowns(q){
 window.addEventListener('hashchange',async()=>{if(location.hash===stateHash())return;
   const q=readHash();applyState(q);applyLang();layout();await applyTowns(q);writeHash()});
 $('langBtn').onclick=()=>{S.lang=isEn()?'zh':'en';applyLang();layout()};
+// ---- 處理後資料 CSV 下載（直接由已套用隱私抑制的前端資料產生，不放寬任何粒度或門檻） ----
+const csvCell=v=>{if(v==null)return'';const s=String(v);return/[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+const sup=v=>v==null?'<10':v;
+const toCsv=(hdr,rs)=>'\uFEFF'+[hdr,...rs].map(r=>r.map(csvCell).join(',')).join('\r\n')+'\r\n';
+function buildCsv(){
+  const y=S.year,ids=D.counties.map(c=>c.id);
+  if(S.mode==='migration'){
+    if(S.town&&TD&&TD.migration&&TD.migration[y]){
+      const MT=TD.migration[y],rs=[];
+      for(const f of S.townFeats||[]){const t=MT[f.id];if(!t)continue;
+        const[iv,ov,pv]=t,nv=iv!=null&&ov!=null?iv-ov:null;
+        const npm=nv!=null&&pv?(nv/pv*1000).toFixed(2):(nv==null?'<10':'');
+        const hasV=t.length>3,bv=hasV?t[3]:undefined,dv=hasV?t[4]:undefined;
+        const natV=hasV?(bv!=null&&dv!=null?bv-dv:null):undefined;
+        const natPm=hasV?(natV!=null&&pv?(natV/pv*1000).toFixed(2):(natV==null?'<10':'')):'';
+        rs.push([y,S.town,names[S.town],f.id,S.townNames[f.id],S.townNamesEn[f.id]||'',sup(iv),sup(ov),sup(nv),pv,npm,hasV?sup(bv):'',hasV?sup(dv):'',hasV?sup(natV):'',natPm])}
+      return{name:`ebbflow-migration-${y}-${S.town}-towns.csv`,csv:toCsv(['year','county_id','county_name','town_code','town_name','town_name_en','in_total','out_total','net_total','population','net_per_1000','births','deaths','natural_change','natural_per_1000'],rs)}}
+    const{od,ins,outs}=flowsOf(y),scope=(M().scope||{})[y]||'',months=(M().months||{})[y]||'';
+    if(S.sel){
+      const rs=[];
+      for(const o of Object.keys(od).sort())for(const d of Object.keys(od[o]).sort()){
+        if(o!==S.sel&&d!==S.sel)continue;
+        rs.push([y,o,names[o]||o,namesEn[o]||'',d,names[d]||d,namesEn[d]||'',sup(od[o][d]),scope,months])}
+      return{name:`ebbflow-migration-${y}-${S.sel}-od.csv`,csv:toCsv(['year','origin_id','origin_name','origin_name_en','dest_id','dest_name','dest_name_en','count','scope','months'],rs)}}
+    const P=M().pop&&M().pop[y],C=CH(y),rs=[];
+    for(const id of ids){const iv=ins[id]||0,ov=outs[id]||0,nv=iv-ov,pv=P?P[id]:'';
+      const npm=P?(nv/P[id]*1000).toFixed(2):'';
+      const c=C&&C[id],bv=c?c[0]:undefined,dv=c?c[1]:undefined,sv=c?c[2]:undefined;
+      const natV=c?(bv!=null&&dv!=null?bv-dv:null):undefined;
+      const totV=c?(natV!=null&&sv!=null?natV+sv:null):undefined;
+      rs.push([y,id,names[id],namesEn[id]||'',iv,ov,nv,pv,npm,c?sup(bv):'',c?sup(dv):'',c?sup(natV):'',c?sup(sv):'',c?sup(totV):'',scope,months])}
+    return{name:`ebbflow-migration-${y}-counties.csv`,csv:toCsv(['year','county_id','county_name','county_name_en','in_migration','out_migration','net_migration','population','net_per_1000','births','deaths','natural_change','social_change','total_change','scope','months'],rs)}}
+  if(S.mode==='immigration'){
+    const F=I().counties[y],N=I().national[y],P=I().pop[y],mo=I().months[y],NT=(I().nationality||{})[y],rs=[];
+    // 縣市層級嚴格只輸出總數；身分別與國籍只輸出全國總量（level=nation）
+    for(const id of ids){const v=F[id].total,pv=P[id];
+      rs.push([y,mo,'county',id,names[id],namesEn[id]||'', 'total',sup(v),pv,v!=null?(v/pv*1000).toFixed(2):'<10'])}
+    const natPop=sum(P);
+    rs.push([y,mo,'nation','TW','全國','Taiwan (National)','total',sup(N.total),natPop,N.total!=null&&natPop?(N.total/natPop*1000).toFixed(2):'']);
+    for(const[k,v]of Object.entries(N.parts))rs.push([y,mo,'nation','TW','全國','Taiwan (National)','status:'+k,sup(v),'','']);
+    if(NT){
+      for(const[k,v]of NT.top)rs.push([y,mo,'nation','TW','全國','Taiwan (National)',`nationality(${NT.year}):${k}`,sup(v),'','']);
+      rs.push([y,mo,'nation','TW','全國','Taiwan (National)',`migrant_workers(${NT.year})`,sup(NT.migrant_workers),'',''])}
+    return{name:`ebbflow-immigration-${y}.csv`,csv:toCsv(['year','as_of_month','level','id','name','name_en','category','value','registered_population','per_1000'],rs)}}
+  const period=D.tide.period||'demo',dt=S.week;
+  if(S.town&&TD&&TD.tide){
+    const rs=[];
+    for(const f of S.townFeats||[]){const t=TD.tide[f.id];if(!t)continue;
+      const n=nightOf(t),d=dayOf(t),pct=d!=null&&n?((d/n-1)*100).toFixed(2):(d==null||n==null?'<10':''),tr=tripsOf(t)||[];
+      rs.push([period,dt,S.town,names[S.town],f.id,S.townNames[f.id],S.townNamesEn[f.id]||'',sup(n),sup(d),pct,sup(tr[0]),sup(tr[1]),sup(tr[2]),sup(tr[3])])}
+    return{name:`ebbflow-tide-${period}-${dt}-${S.town}-towns.csv`,csv:toCsv(['period','day_type','county_id','county_name','town_code','town_name','town_name_en','night_stay','day_activity','day_vs_night_pct','trips_morning','trips_midday','trips_afternoon','trips_evening'],rs)}}
+  const T=D.tide.counties,rs=[];
+  for(const id of ids){const t=T[id];if(!t)continue;
+    const n=nightOf(t),d=dayOf(t),pct=d!=null&&n?((d/n-1)*100).toFixed(2):(d==null||n==null?'<10':''),tr=tripsOf(t)||[];
+    rs.push([period,dt,id,names[id],namesEn[id]||'',sup(n),sup(d),pct,t.registered!=null?t.registered:'',sup(tr[0]),sup(tr[1]),sup(tr[2]),sup(tr[3])])}
+  return{name:`ebbflow-tide-${period}-${dt}-counties.csv`,csv:toCsv(['period','day_type','county_id','county_name','county_name_en','night_stay','day_activity','day_vs_night_pct','registered_population','trips_morning','trips_midday','trips_afternoon','trips_evening'],rs)}}
+
 $('share').onclick=async()=>{writeHash();
   try{await navigator.clipboard.writeText(location.href);$('shareNote').textContent=isEn()?'Link copied':'已複製連結'}
   catch(e){$('shareNote').textContent=(isEn()?'Copy from address bar: ':'請從網址列複製：')+location.href}
+  setTimeout(()=>$('shareNote').textContent='',4000)};
+$('csvBtn').onclick=()=>{if(!D)return;const{name,csv}=buildCsv();
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  $('shareNote').textContent=isEn()?`Downloaded ${name}`:`已下載 ${name}`;
   setTimeout(()=>$('shareNote').textContent='',4000)};
 function stop(){if(S.timer){clearInterval(S.timer);S.timer=null;const t=isEn()?'Play':'播放';$('play').textContent=t;$('play').setAttribute('aria-label',t)}}
 for(const m of['migration','immigration','tide'])$('t-'+m).onclick=()=>setMode(m);
