@@ -9,7 +9,18 @@
 - 三個模式：國內遷徙（2018 年起，縣市＋鄉鎮）、移民居留（縣市總數＋全國身分別／國籍）、日夜潮汐（電信信令，縣市＋鄉鎮）。
 - 國內遷徙另可切換「自然增加」著色，並顯示人口增減組成（自然增加＋社會增加）。
 - 純靜態網站，沒有後端、沒有登入、不收集使用者資料。
-- 長期方向是「人、地、城」三層的台灣整體空間地理模型，見 README〈待辦〉。
+- 長期方向是「人、地、城」三層的台灣整體空間地理模型，見 [docs/geo-roadmap.md](docs/geo-roadmap.md)。
+
+## 文件
+
+| 文件 | 何時讀 |
+| --- | --- |
+| [docs/system-analysis.md](docs/system-analysis.md) | 架構、管線模組、隱私與威脅模型、前端狀態、CI |
+| [docs/data-notes.md](docs/data-notes.md) | 改管線或排查資料問題前：各資料集介接細節、驗證結果、已知異常 |
+| [docs/geo-roadmap.md](docs/geo-roadmap.md) | 做地形、地層下陷、海岸線、建物高度前：資料限制與陷阱 |
+| [docs/history-indigenous.md](docs/history-indigenous.md) | 碰歷史篇之前**必讀**：共同創作原則、路線格式、授權 |
+
+早期的系統分析文件（Claude 文件）只是設計歷程紀錄，其中 Vite、Cloudflare 等規劃未採用；現行規格以 `docs/` 與本檔為準。
 
 ## 目錄
 
@@ -20,7 +31,8 @@
 | `pipeline/` | Python 3.12 資料管線，只用標準函式庫。`config.py` 集中隱私規則、資料說明與勘誤；`privacy.py` 執行抑制；`build.py` 組出網站資料。 |
 | `data/` | 每期整理後的期別檔（`YYYY-MM.json`），由排程工作流程抓取後以 PR 加入。 |
 | `tests/` | pytest 單元測試；`tests/e2e/` 為 Playwright 端對端、axe 可及性與 Lighthouse 門檻。 |
-| `tools/` | `check_sri.py`（比對 CDN 檔案的 SRI）、`simplify_boundaries.sh`（重新產生邊界）。 |
+| `tools/` | `check_sri.py`（比對 CDN 檔案的 SRI）、`simplify_boundaries.sh`（重新產生邊界）、`build_hillshade.py`（重新產生山影底圖）。 |
+| `docs/` | 系統分析、資料接入紀錄、長期方向、歷史篇規範（見下方〈文件〉）。 |
 | `.github/workflows/` | `test.yml`（CI）、`pages.yml`（部署）、`fetch-*.yml`（定期抓資料並開 PR：遷徙、人口、居留每月 15 日，信令每季）、`probe-*.yml`（手動探測官方 API）、`notify-failure.yml`（排程失敗開 issue）。 |
 
 ## 常用指令
@@ -50,7 +62,7 @@ python -m http.server -d site 8000   # 開 http://127.0.0.1:8000/
 - 任何格子小於 10 不公開（`SMALL_CELL_THRESHOLD`），前端顯示「<10」；任一縣市只藏一格時再多藏一格（次級抑制）。
 - 公開粒度上限在 `config.MAX_GRANULARITY`：移民居留最細到縣市且只公開總數；依身分別、依國籍只給全國；逾期居留不上地圖。**不要為了新功能放寬這些規則**；需要更細的資料時，停下來在 PR 說明，由人決定。
 - 加總後才公開。含個人或建案資訊的原始資料（例如使用執照的起造人、地址）只能在管線內加總，不能進 `site/` 或 `data/`。
-- 歷史篇原住民族路線：沒有 `reviewed_by` 的路線不上線；不標傳統領域、聖地等未經族人同意的位置。
+- 歷史篇原住民族路線：沒有 `reviewed_by` 的路線不上線；不標傳統領域、聖地等未經族人同意的位置；部落要求下架時先下架再討論。完整規範見 `docs/history-indigenous.md`。
 
 ### 資料
 
@@ -67,7 +79,7 @@ python -m http.server -d site 8000   # 開 http://127.0.0.1:8000/
 - 效能：Lighthouse 三次中位數門檻為效能 85、可及性 95、最佳做法 90（最近一次效能約 98）。首次載入只讀 `flows.json`，大資料放到下鑽時才載入；`flows.json` 目前約 57 KB，增加超過 10 KB 要在 PR 說明理由。
 - 可及性：縣市與鄉鎮可用鍵盤操作（Tab 由北到南、Enter 選取、Esc 返回），按鈕有 `aria-pressed`，顏色不是唯一的資訊來源。
 - 手機版（≤900px）版面要維持：控制項在上、地圖、詳細資料在下；改版面後在 390px 寬檢查。
-- 網址 hash 記錄畫面狀態（`#mode=…&y=…&c=…&town=1&t=…&k=…&w=…&v=…`），新增狀態時要能來回還原，舊網址仍可開啟。
+- 網址 hash 記錄畫面狀態（`#mode=…&y=…&c=…&town=1&t=…&k=…&w=…&v=…&h=1&lang=en`），新增狀態時要能來回還原，舊網址仍可開啟。
 
 ### 用詞
 
@@ -96,9 +108,8 @@ python -m http.server -d site 8000   # 開 http://127.0.0.1:8000/
 
 以 README〈待辦〉為準。適合獨立進行、彼此不衝突的例子：
 
-- 英文版介面（只翻文字，不動資料）
-- 處理後資料的 CSV 下載
-- 把系統分析文件匯出到 `docs/`
-- 長期方向 A 期：20 公尺 DTM 山影底圖（注意效能預算）
+- 長期方向 B 期：縣市每年新完工建物的層數組成（先確認使用執照統計的查詢參數，見 `docs/geo-roadmap.md`）
+- 長期方向 C 期：地層下陷逐年資料整理（水利署）
+- 網站加上 `/.well-known/security.txt` 與資料問題回報方式
 
 接手前請在 PR 或 issue 標明你在做哪一項，避免和其他代理改到同一個檔案（`site/app.js`、`site/index.html` 最容易衝突）。

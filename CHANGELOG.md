@@ -13,6 +13,7 @@
 - 處理後資料 CSV 下載：結果面板新增「下載目前資料（CSV）」（英文版 `Download data (CSV)`），純前端即時匯出含 UTF-8 BOM 的 RFC 4180 CSV（涵蓋國內遷徙縣市摘要／選取縣市 OD／鄉鎮下鑽、移民居留縣市總數與全國身分別國籍、日夜潮汐縣市與鄉鎮平假日），嚴格保留 `<10` 抑制與既有粒度上限。
 - 20 公尺 DTM 山影底圖（長期方向 A 期）：以離線工具 `tools/build_hillshade.py` 自內政部國土測繪中心 WMTS（`MOI_HILLSHADE`）產出 74 KB 靜態 WebP 山影底圖（`site/data/hillshade.webp`＋`hillshade.json`），不做跨版本高程相減。前端預設關閉、按「20m 山影」或以網址 `h=1` 開啟時才延遲載入（不影響首次載入效能），並以 SVG `clipPath` 精確裁切套疊於縣市與本島鄉鎮下鑽視角。
 - 系統分析與架構文件：新增 `docs/system-analysis.md`，依現行程式碼整理系統架構、資料管線口徑、隱私與社群安全模型、前端狀態機／CSP／無障礙設計、GitHub Actions 排程與「人、地、城」長期分期藍圖。
+- 補齊 `docs/`：`data-notes.md`（各資料集介接細節、驗證結果與已知異常）、`geo-roadmap.md`（人、地、城的資料評估與陷阱）、`history-indigenous.md`（歷史篇共同創作原則、路線格式與授權）；`system-analysis.md` 補威脅模型、用詞與審查流程。早期 SA 文件改為設計歷程紀錄，現行規格以 `docs/` 為準。
 
 ### 修正
 - 語言切換鈕的無障礙名稱包含可見文字「EN／中文」（WCAG 2.5.3）。
