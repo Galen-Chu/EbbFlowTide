@@ -60,7 +60,7 @@ function applyLang(){
   for(const[id,as]of Object.entries(STATIC_ATTRS[L])){const el=$(id);if(!el)continue;
     for(const[a,v]of Object.entries(as))el.setAttribute(a,v)}
   const pl=$('play');if(pl){const txt=S.timer?(isEn()?'Pause':'暫停'):(isEn()?'Play':'播放');pl.textContent=txt;pl.setAttribute('aria-label',txt)}
-  const lb=$('langBtn');if(lb){lb.textContent=isEn()?'中文':'EN';lb.setAttribute('aria-label',isEn()?'切換為繁體中文':'Switch to English')}}
+  const lb=$('langBtn');if(lb){lb.textContent=isEn()?'中文':'EN';lb.setAttribute('aria-label',isEn()?'中文（切換為繁體中文）':'EN (Switch to English)');lb.lang=isEn()?'zh-Hant-TW':'en'}}
 function trStatus(k){return isEn()?STATUS_EN[k]||k:k}
 function trNat(k){return isEn()?NAT_EN[k]||k:k}
 function trImmNote(y,s){
