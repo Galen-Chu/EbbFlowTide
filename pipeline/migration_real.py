@@ -4,6 +4,7 @@
   data/inout/  遷入遷出統計（2018-01 起）：各縣市跨縣市遷入、遷出總數，以及與六都相關的流向
   data/od/     縣市間遷徙（2023-08 起）：完整的縣市 × 縣市流向
   data/pop/    村里人口（2018-01 起）：人口基準，計算每千人淨遷徙
+  data/vital/  村里出生、死亡（2018-01 起）：與遷入遷出相減，拆出人口增減的自然與社會部分
 
 規則：
   - 縣市遷入、遷出、淨遷徙與每月總數一律取自遷入遷出統計，整條時間軸口徑一致
@@ -20,6 +21,11 @@
   pop       {年: {縣市: 當年各月人口平均}}
   monthly   [[YYYY-MM, 全國跨縣市遷徙人次], ...]
   notes     {年: 說明文字}
+  change    {年: {縣市: [出生, 死亡, 社會增加]}}，只收出生死亡與遷入遷出整年都有的年份；
+            社會增加＝所有遷入－所有遷出（含國外、初設戶籍、縣市內跨鄉鎮，後者在縣市內相抵）
+  births    [[YYYY-MM, 全國出生數], ...]
+  changeGaps {年: [缺出生死亡的月份]}，該年不拆組成（例如 2022-03 官方 API 查無資料）
+  towns     {年: {8 碼代碼: [遷入, 遷出, 平均人口, 出生, 死亡]}}（出生死亡整年都有時才有後兩項）
 """
 from __future__ import annotations
 
@@ -40,6 +46,10 @@ DATASETS = [
     {"name": "各直轄市、縣(市)間遷徙人口數按性別分", "agency": "內政部戶政司", "url": "https://data.gov.tw/dataset/168209"},
     {"name": "村里戶數、單一年齡人口", "agency": "內政部戶政司", "url": "https://data.gov.tw/dataset/77132"},
 ]
+VITAL_DATASETS = [
+    {"name": "各村(里)戶籍人口統計月報表", "agency": "內政部戶政司", "url": "https://data.gov.tw/dataset/77140"},
+    {"name": "各村(里)人口統計月報表(含同婚)", "agency": "內政部戶政司", "url": "https://data.gov.tw/dataset/131138"},
+]
 assert set(FROM) >= set(MUNI)
 
 
@@ -53,8 +63,10 @@ def _load_dir(d: Path) -> dict[str, dict]:
     return out
 
 
-def town_years(inout_t: dict[str, dict], pop_t: dict[str, dict], years: list[str]) -> dict[str, dict]:
-    """鄉鎮市區年度數字：{年: {8 碼代碼: [遷入, 遷出, 平均人口]}}。
+def town_years(inout_t: dict[str, dict], pop_t: dict[str, dict], years: list[str],
+               vital_t: dict[str, dict] | None = None) -> dict[str, dict]:
+    """鄉鎮市區年度數字：{年: {8 碼代碼: [遷入, 遷出, 平均人口]}}；
+    該年每個月都有出生死亡資料時，再加上 [出生, 死亡]（小於 10 不公開）。
 
     遷入、遷出為當年各月 in_total、out_total 的加總（含跨縣市、縣市內跨鄉鎮、國外與初設戶籍），
     小於 10 的不公開；人口為當年各月人口的平均。只用鄉鎮遷入遷出與人口都有的月份。
@@ -77,7 +89,15 @@ def town_years(inout_t: dict[str, dict], pop_t: dict[str, dict], years: list[str
                 month_pop[TOWN_MERGE.get(code, code)] += t["people_total"]
             for code, v in month_pop.items():
                 pops[code].append(v)
+        vit = vital_t if vital_t and all(m in vital_t for m in months) else None
+        births, deaths = defaultdict(int), defaultdict(int)
+        for m in months if vit else []:
+            for code, t in vit[m]["towns"].items():
+                code = TOWN_MERGE.get(code, code)
+                births[code] += t.get("birth_total", 0)
+                deaths[code] += t.get("death_total", 0)
         out[y] = {code: [suppress(ins[code]), suppress(outs[code]), round(sum(p) / len(p))]
+                  + ([suppress(births[code]), suppress(deaths[code])] if vit else [])
                   for code, p in sorted(pops.items()) if code in ins}
     return out
 
@@ -115,14 +135,19 @@ def _sum_od(months: list[dict]) -> dict[str, dict[str, int]]:
 
 
 def build(inout: dict[str, dict], od: dict[str, dict], pop: dict[str, dict],
-          notes: dict[str, str] | None = None) -> dict:
+          notes: dict[str, str] | None = None, vital: dict[str, dict] | None = None) -> dict:
     if not inout:
         raise ValueError("沒有遷入遷出統計資料")
     years = sorted({int(p[:4]) for p in inout})
     out = {"source": "real", "datasets": DATASETS, "years": years,
            "first": min(inout), "last": max(inout),
            "months": {}, "scope": {}, "od": {}, "ins": {}, "outs": {}, "pop": {},
-           "monthly": [], "notes": {}}
+           "monthly": [], "notes": {}, "change": {}, "births": []}
+    vital = vital or {}
+    if vital:
+        out["datasets"] = DATASETS + VITAL_DATASETS
+    for p in sorted(vital):
+        out["births"].append([p, sum(c.get("birth_total", 0) for c in vital[p]["counties"].values())])
     for p in sorted(inout):
         out["monthly"].append([p, sum(cross_in(c) for c in inout[p]["counties"].values())])
 
@@ -151,6 +176,18 @@ def build(inout: dict[str, dict], od: dict[str, dict], pop: dict[str, dict],
         pm = [p for p in months if p in pop]
         if pm:
             out["pop"][key] = {c: round(sum(pop[p]["counties"][c]["people_total"] for p in pm) / len(pm)) for c in IDS}
+        gaps = [p for p in months if p not in vital]
+        if vital and gaps and len(gaps) < len(months):  # 部分月份沒有出生死亡：不拆組成，網站說明原因
+            out.setdefault("changeGaps", {})[key] = gaps
+        if months and not gaps:
+            ch = {c: [0, 0, 0] for c in IDS}
+            for p in months:
+                for c in IDS:
+                    v, f = vital[p]["counties"][c], inout[p]["counties"][c]
+                    ch[c][0] += v.get("birth_total", 0)
+                    ch[c][1] += v.get("death_total", 0)
+                    ch[c][2] += f.get("in_total", 0) - f.get("out_total", 0)
+            out["change"][key] = {c: [suppress(b), suppress(d), s] for c, (b, d, s) in ch.items()}
         if notes and key in notes:
             out["notes"][key] = notes[key]
     return out
@@ -163,17 +200,19 @@ def load(root: Path) -> dict | None:
         return None
     od = _load_dir(root / "data" / "od") if (root / "data" / "od").exists() else {}
     pop = _load_dir(root / "data" / "pop") if (root / "data" / "pop").exists() else {}
-    out = build(inout, od, pop, MIGRATION_NOTES)
-    it, pt = root / "data" / "inout-towns", root / "data" / "pop-towns"
+    vital = _load_dir(root / "data" / "vital") if (root / "data" / "vital").exists() else {}
+    out = build(inout, od, pop, MIGRATION_NOTES, vital)
+    it, pt, vt = root / "data" / "inout-towns", root / "data" / "pop-towns", root / "data" / "vital-towns"
     if it.is_dir() and pt.is_dir():
-        out["towns"] = town_years(_load_dir(it), _load_dir(pt), [str(y) for y in out["years"]])
+        out["towns"] = town_years(_load_dir(it), _load_dir(pt), [str(y) for y in out["years"]],
+                                  _load_dir(vt) if vt.is_dir() else None)
     return out
 
 
 def from_demo(demo_od: dict[int, dict[str, dict[str, int]]]) -> dict:
     """示意資料的遷徙層（沒有真實資料時使用），結構與真實資料相同。"""
     out = {"source": "demo", "years": sorted(demo_od), "months": {}, "scope": {}, "od": {},
-           "ins": {}, "outs": {}, "pop": {}, "monthly": [], "notes": {}, "towns": {}}
+           "ins": {}, "outs": {}, "pop": {}, "monthly": [], "notes": {}, "towns": {}, "change": {}, "births": []}
     for y, od in demo_od.items():
         key = str(y)
         out["months"][key] = 12

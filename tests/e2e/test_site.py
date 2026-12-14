@@ -395,3 +395,63 @@ def test_mobile_layout_and_tap(browser, base_url):
             assert not (a[0] < b[2] - 1 and a[2] > b[0] + 1 and a[1] < b[3] - 1 and a[3] > b[1] + 1), (a, b)
     assert errors == []
     ctx.close()
+
+
+def test_natural_increase_view(page):
+    m = flows()["migration"]
+    change = m.get("change") or {}
+    if not change:
+        pytest.skip("沒有出生死亡資料")
+    page.click("#t-migration")
+    y = max(change)
+    set_year(page, int(y))
+    assert page.is_visible("#viewBox")
+    arcs_before = page.locator("path.arc").count()
+    page.click("#v-nat")
+    assert page.get_attribute("#v-nat", "aria-pressed") == "true"
+    assert "v=nat" in page.url
+    births = sum(c[0] or 0 for c in change[y].values())
+    note = page.inner_text("#selNote")
+    assert f"出生 {births:,}" in note and "自然增加" in note
+    assert "每千人自然增加" in page.inner_text("#legend")
+    assert arcs_before > 0 and page.locator("path.arc").count() == 0  # 自然增加不畫流線
+    # 選縣市：自然 + 社會 = 合計
+    i = page.evaluate("[...document.querySelectorAll('path.county')].findIndex(p=>p.getAttribute('aria-label')==='臺北市')")
+    page.locator("path.county").nth(i).dispatch_event("click")
+    side = page.inner_text("#side")
+    assert "人口增減組成" in side and "社會增加＝遷入－遷出" in side
+    b, d, s = change[y]["A"]
+    assert f"{b - d + s:+,}".replace("-", "−") in side
+    # 年份缺出生死亡：切換鈕隱藏、加註說明，地圖回到淨遷徙
+    for gy in (m.get("changeGaps") or {}):
+        set_year(page, int(gy))
+        assert page.is_hidden("#viewBox")
+        assert "出生、死亡資料官方查無" in page.inner_text("#yrNote")
+        assert "每千人自然增加" not in page.inner_text("#legend")
+    page.click("#v-mig") if page.is_visible("#v-mig") else None
+    assert page.errors == []
+
+
+def test_natural_increase_town_drilldown(browser, base_url):
+    m = flows()["migration"]
+    T = towns_data().get("migration") or {}
+    ys = [y for y in (m.get("change") or {}) if any(len(t) > 3 for t in T.get(y, {}).values())]
+    if not ys:
+        pytest.skip("沒有鄉鎮出生死亡資料")
+    pg = browser.new_page(viewport={"width": 1280, "height": 900})
+    libs = os.environ.get("LOCAL_LIBS")
+    if libs:
+        pg.route("**/d3.min.js", lambda r: r.fulfill(path=f"{libs}/d3/dist/d3.min.js"))
+        pg.route("**/topojson.min.js", lambda r: r.fulfill(path=f"{libs}/topojson/dist/topojson.min.js"))
+        pg.route("**/fonts.googleapis.com/**", lambda r: r.fulfill(body="", content_type="text/css"))
+    y = max(ys)
+    pg.goto(f"{base_url}#mode=migration&y={y}&v=nat&c=J&town=1")
+    pg.wait_for_selector("path.town", timeout=15000)
+    assert pg.get_attribute("#v-nat", "aria-pressed") == "true"
+    assert "每千人自然增加" in pg.inner_text("#selNote")
+    assert "自然減少最多" in pg.inner_text("#side")
+    pg.locator("path.town").first.focus()
+    pg.keyboard.press("Enter")
+    assert "出生" in pg.inner_text("#selNote")
+    assert "社會增加含縣市內跨鄉鎮" in pg.inner_text("#side") or "小於 10" in pg.inner_text("#side")
+    pg.close()
