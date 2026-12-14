@@ -5,15 +5,77 @@
 {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt=v=>v==null?'<10':(v<0?'−':'')+Math.abs(Math.round(v)).toLocaleString('zh-TW');
 const probe=document.createElement('i');probe.style.display='none';document.body.append(probe);
 const css=n=>{probe.style.color=`var(${n})`;return getComputedStyle(probe).color};
-const S={mode:'migration',view:'mig',year:0,yearOf:{},sel:null,tide:'night',week:'work',timer:null,town:null,townSel:null,townFeats:null,ready:false};
+const S={mode:'migration',view:'mig',lang:'zh',year:0,yearOf:{},sel:null,tide:'night',week:'work',timer:null,town:null,townSel:null,townFeats:null,ready:false};
+const isEn=()=>S.lang==='en';
+const fmt=v=>v==null?'<10':(v<0?'−':'')+Math.abs(Math.round(v)).toLocaleString(isEn()?'en-US':'zh-TW');
+// ---- 雙語文字（只翻譯介面文字，不動資料檔） ----
+const MON_EN=['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const AGENCY_EN={'內政部戶政司':'Dept. of Household Registration, MOI','內政部移民署':'National Immigration Agency, MOI','內政部統計處':'Dept. of Statistics, MOI'};
+const DS_EN={
+  '現住人口遷入、遷出登記統計':'In- & Out-Migration Registration',
+  '各直轄市、縣(市)間遷徙人口數按性別分':'Inter-County Migration by Sex',
+  '村里戶數、單一年齡人口':'Village Households & Population by Age',
+  '各村(里)戶籍人口統計月報表':'Monthly Village Vital Statistics',
+  '各村(里)人口統計月報表(含同婚)':'Monthly Village Vital Statistics (incl. Same-Sex Marriage)',
+  '外來人口在臺居留人數─按區域別、性別分':'Foreign Residents in Taiwan by County & Sex',
+  '外僑居留人數─按國籍別職業別分':'Foreign Residents by Nationality & Occupation',
+  '全國各縣市電信信令人口統計資料（夜間停留、日間活動、特定區域旅次）':'Telecom Signaling Population (Nighttime, Daytime & Regional Trips)'};
+const STATUS_EN={
+  '外國人':'Foreign nationals',
+  '中國大陸地區人民':'People from Mainland China',
+  '香港澳門居民':'Hong Kong & Macao residents',
+  '無戶籍國民':'Nationals without HHR',
+  '未詳':'Unspecified'};
+const NAT_EN={
+  '印尼':'Indonesia','越南':'Vietnam','菲律賓':'Philippines','泰國':'Thailand','馬來西亞':'Malaysia',
+  '日本':'Japan','美國':'United States','韓國':'South Korea','印度':'India','緬甸':'Myanmar',
+  '新加坡':'Singapore','英國':'United Kingdom','加拿大':'Canada','澳洲':'Australia','其他':'Other'};
+const MIG_NOTES_EN={
+  2024:'Domestic moves of all types were elevated from Sep to Nov 2024, and surged further in Feb, Mar, and May 2025—around the rollout of Taiwan\'s House Tax 2.0 differential rates.',
+  2025:'Migration spiked unusually in Feb, Mar, and May 2025, mainly from Taipei City to New Taipei and Taoyuan. This likely reflects House Tax 2.0: owner-occupied preferential rates required household registration by Mar 24 (later extended to Jun 2). Household registration moves do not always reflect physical relocation.',
+  2026:'Full-year volume was notably lower, with inter-county, intra-county, and same-township moves all down 20–30%, while arrivals from abroad and initial registrations stayed normal. The 2024–2026 average matches 2018–2023, suggesting some registrations were pulled forward into late 2024–H1 2025 ahead of House Tax 2.0, alongside a 9-year low in housing transactions since 2025. Both are hypotheses pending official explanation.'};
+const STATIC_HTML={zh:{},en:{
+  subTitle:'A Tidal Island Atlas — Where Taiwan Moves',
+  lede:'An interactive atlas of Taiwan\'s population flows. All three modes use official Ministry of the Interior statistics: domestic migration and foreign residency since 2018, and telecom signaling daytime/nighttime population (Nov 2020). Each mode cites its source. Click a county to inspect flows, or drag the timeline to watch changes over time.',
+  't-migration':'Migration','t-immigration':'Residency','t-tide':'Day/Night',
+  'k-year':'Year','k-view':'County shading','v-mig':'Net migration','v-nat':'Natural change',
+  'k-k':'Time of day',night:'Nighttime',day:'Daytime','k-week':'Weekday / Weekend',work:'Weekday',weekend:'Weekend',
+  share:'Copy link to this view',
+  'col-how':'<h2>How the data is built</h2><p>GitHub Actions periodically downloads official open data from the Ministry of the Interior (Department of Household Registration, National Immigration Agency, and Department of Statistics), validates schemas, aggregates counts, applies privacy rules, and generates static files for this site. Pure static site: no backend, no login, no location tracking.</p><p class="note">v1.0.0 · Code <a href="https://github.com/Galen-Chu/EbbFlowTide/blob/main/LICENSE">MIT License</a> · <a href="https://github.com/Galen-Chu/EbbFlowTide">Source</a></p>',
+  'col-privacy':'<h2>Privacy rules enforced in code</h2><ul><li>Cells under 10 after annual aggregation are suppressed and shown as "&lt;10"</li><li>Secondary suppression hides a second cell whenever only one cell in a county row or column is suppressed, preventing subtraction recovery</li><li>Foreign residency is published at county level as totals only; status and nationality breakdowns are national totals only</li><li>Overstay data is excluded; at most 40 flow arcs are drawn at once</li></ul>',
+  'col-sources':'<h2>Data sources</h2><p>Domestic migration (official): MOI Dept. of Household Registration in/out migration registration (since 2018), inter-county migration by sex (since Aug 2023), village households &amp; population by age, and village births &amp; deaths (natural change = births − deaths; net migration = in − out), under Taiwan Open Government Data License v1. Foreign residency (official): MOI National Immigration Agency foreign residents by county &amp; sex (month-end valid ARC/APRC holders via MOI Statistics Query); per-1,000 rates use same-month household-registered population; status breakdowns are national only. By nationality (official, national only): NIA foreign residents by nationality &amp; occupation (year-end, foreign passport holders). Day/Night tide (official): MOI Dept. of Statistics telecom signaling population (Nov 2020; using the edition matching the MOI press release and reconciled with township totals), compared against same-month registered population. Map boundaries: taiwan-atlas (NLSC/MOI).</p>'}};
+const STATIC_ATTRS={zh:{},en:{
+  map:{'aria-label':'Interactive map of Taiwan population flows: press Tab to move north to south across counties, Enter or Space to select, Esc to clear'},
+  ctrlPanel:{'aria-label':'Controls'},detailPanel:{'aria-label':'Selection details'},
+  slider:{'aria-label':'Year'}}};
+function snapshotZh(){
+  for(const id of Object.keys(STATIC_HTML.en)){const el=$(id);if(el)STATIC_HTML.zh[id]=el.innerHTML}
+  for(const[id,as]of Object.entries(STATIC_ATTRS.en)){const el=$(id);if(!el)continue;STATIC_ATTRS.zh[id]={};
+    for(const a of Object.keys(as))STATIC_ATTRS.zh[id][a]=el.getAttribute(a)||''}}
+function applyLang(){
+  const L=S.lang;document.documentElement.lang=isEn()?'en':'zh-Hant-TW';
+  for(const[id,html]of Object.entries(STATIC_HTML[L])){const el=$(id);if(el)el.innerHTML=html}
+  for(const[id,as]of Object.entries(STATIC_ATTRS[L])){const el=$(id);if(!el)continue;
+    for(const[a,v]of Object.entries(as))el.setAttribute(a,v)}
+  const pl=$('play');if(pl){const txt=S.timer?(isEn()?'Pause':'暫停'):(isEn()?'Play':'播放');pl.textContent=txt;pl.setAttribute('aria-label',txt)}
+  const lb=$('langBtn');if(lb){lb.textContent=isEn()?'中文':'EN';lb.setAttribute('aria-label',isEn()?'切換為繁體中文':'Switch to English')}}
+function trStatus(k){return isEn()?STATUS_EN[k]||k:k}
+function trNat(k){return isEn()?NAT_EN[k]||k:k}
+function trImmNote(y,s){
+  if(!isEn())return s;
+  const m=/^(\d{4}) 年為 (\d+) 月底的人數（最新一期）。$/.exec(s||'');
+  return m?`Data for ${m[1]} reflects the end of ${MON_EN[+m[2]]} (latest release).`:s}
 // 日夜潮汐的平日／假日取值
-const WK=()=>S.week==='weekend',wkName=()=>WK()?'假日':'平日';
+const WK=()=>S.week==='weekend',wkName=()=>isEn()?(WK()?'Weekend':'Weekday'):(WK()?'假日':'平日');
 const nightOf=t=>t&&(WK()?t.night_weekend:t.night),dayOf=t=>t&&(WK()?t.day_weekend:t.day),tripsOf=t=>t&&(WK()?t.trips_weekend:t.trips);
 const hasWeekend=()=>D&&D.tide&&Object.values(D.tide.counties).some(t=>t.night_weekend!=null);
-let D,feats,cent={},names={},pops={},svg,gLand,gArc,gBub,gLbl,gTown,W=0,H=0,townTopo=null,TD=null;
+let D,feats,cent={},names={},namesEn={},pops={},svg,gLand,gArc,gBub,gLbl,gTown,W=0,H=0,townTopo=null,TD=null;
+const cName=id=>isEn()?(namesEn[id]||names[id]||id):(names[id]||id);
+const cShort=id=>{if(!isEn())return names[id]||id;
+  if(id==='J')return'Hsinchu Co.';if(id==='Q')return'Chiayi Co.';
+  return(namesEn[id]||names[id]||id).replace(/ (City|County)$/,'')};
 
 const sum=o=>Object.values(o||{}).reduce((a,v)=>a+(v||0),0);
 const M=()=>D.migration,I=()=>D.immigration;
@@ -24,20 +86,31 @@ function flowsOf(y){return{od:M().od[y],ins:M().ins[y],outs:M().outs[y]}}
 const CH=y=>(M().change||{})[y];
 const natOn=()=>S.mode==='migration'&&S.view==='nat'&&!!CH(S.year);
 const signed=v=>(v>0?'+':'')+fmt(v);
-function comp(b,d,so,P,town=false){if(b==null||d==null)return`<p class="note">出生或死亡數小於 10，不公開人口增減組成。</p>`;
-  const n=b-d,cIn=css('--in'),cOut=css('--out'),pm=v=>P?`（每千人 ${permil(v/P*1000)}）`:'';
+function comp(b,d,so,P,town=false){
+  if(b==null||d==null)return`<p class="note">${isEn()?'Birth or death count is below 10; population change breakdown is suppressed.':'出生或死亡數小於 10，不公開人口增減組成。'}</p>`;
+  const n=b-d,cIn=css('--in'),cOut=css('--out');
+  if(isEn()){const pm=v=>P?` (${permil(v/P*1000)} per 1,000)`:'';
+    return rows('Population change breakdown',[['Natural change',n],['Net migration',so],['Total',n+so]],v=>v>=0?cIn:cOut,signed)+
+      `<p class="note">Natural change = births ${fmt(b)} − deaths ${fmt(d)}${pm(n)}; net migration = in − out${pm(so)}. ${town?'Includes intra-county moves, international migration, and initial registrations.':'Includes international migration and initial registrations (broader than inter-county flows).'}</p>`}
+  const pm=v=>P?`（每千人 ${permil(v/P*1000)}）`:'';
   return rows('人口增減組成',[['自然增加',n],['社會增加',so],['合計',n+so]],v=>v>=0?cIn:cOut,signed)+
     `<p class="note">自然增加＝出生 ${fmt(b)}－死亡 ${fmt(d)}${pm(n)}；社會增加＝遷入－遷出${pm(so)}。${town?'社會增加含縣市內跨鄉鎮、國外遷入遷出與初設戶籍。':'社會增加含國外遷入遷出與初設戶籍，範圍比跨縣市遷徙大。'}</p>`}
 function sourceHtml(){
   const L=LAYER[S.mode]&&LAYER[S.mode]();
-  if(L&&D.meta.layers[S.mode]==='real'){const ds=L.datasets||[L.dataset];const ag=[...new Set(ds.map(d=>d.agency))].join('、');
+  if(L&&D.meta.layers[S.mode]==='real'){const ds=L.datasets||[L.dataset];
+    if(isEn()){const ag=[...new Set(ds.map(d=>AGENCY_EN[d.agency]||d.agency))].join('; ');
+      const range=L.first===L.last?esc(L.first):`${esc(L.first)} to ${esc(L.last)}`;
+      return{cls:'real',html:`Official data | ${esc(ag)}: ${ds.map(d=>`<a href="${esc(d.url)}">${esc(DS_EN[d.name]||d.name)}</a>`).join(', ')} (${range})`}}
+    const ag=[...new Set(ds.map(d=>d.agency))].join('、');
     return{cls:'real',html:`真實資料｜${esc(ag)}：${ds.map(d=>`<a href="${esc(d.url)}">${esc(d.name)}</a>`).join('、')}（${L.first===L.last?esc(L.first):`${esc(L.first)} 至 ${esc(L.last)}`}）`}}
-  return{cls:'demo',html:'示意資料｜由重力模型產生，用來驗證介面，非官方統計'}}
-function spark(y,cIn,ms=M().monthly,title='每月跨縣市遷徙人次',unit='人次'){
+  return{cls:'demo',html:isEn()?'Demo data | Generated by a gravity model for UI testing, not official statistics':'示意資料｜由重力模型產生，用來驗證介面，非官方統計'}}
+function spark(y,cIn,ms=M().monthly,title=isEn()?'Monthly inter-county moves':'每月跨縣市遷徙人次',unit=isEn()?'moves':'人次'){
   if(!ms||!ms.length)return'';
   const w=320,h=64,mx=d3.max(ms,d=>d[1]),bw=w/ms.length,peak=ms.reduce((a,b)=>b[1]>a[1]?b:a),mute=css('--rule');
-  const bars=ms.map(([p,v],i)=>`<rect data-y="${esc(p.slice(0,4))}" x="${(i*bw+.5).toFixed(1)}" y="${(h-v/mx*h).toFixed(1)}" width="${Math.max(1,bw-1).toFixed(1)}" height="${(v/mx*h).toFixed(1)}" fill="${p.startsWith(y+'-')?cIn:mute}"><title>${esc(p)}：${fmt(v)} ${unit}</title></rect>`).join('');
-  return`<div><p class="k">${esc(title)}</p><svg class="spark" id="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="${esc(title)}長條圖">${bars}</svg><div class="sparkaxis"><span>${esc(ms[0][0])}</span><span>最高 ${fmt(peak[1])}（${esc(peak[0])}）</span><span>${esc(ms[ms.length-1][0])}</span></div></div>`}
+  const bars=ms.map(([p,v],i)=>`<rect data-y="${esc(p.slice(0,4))}" x="${(i*bw+.5).toFixed(1)}" y="${(h-v/mx*h).toFixed(1)}" width="${Math.max(1,bw-1).toFixed(1)}" height="${(v/mx*h).toFixed(1)}" fill="${p.startsWith(y+'-')?cIn:mute}"><title>${esc(p)}${isEn()?': ':'：'}${fmt(v)} ${esc(unit)}</title></rect>`).join('');
+  const peakTxt=isEn()?`Peak ${fmt(peak[1])} (${esc(peak[0])})`:`最高 ${fmt(peak[1])}（${esc(peak[0])}）`;
+  const aria=isEn()?`${title} bar chart`:`${title}長條圖`;
+  return`<div><p class="k">${esc(title)}</p><svg class="spark" id="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="${esc(aria)}">${bars}</svg><div class="sparkaxis"><span>${esc(ms[0][0])}</span><span>${peakTxt}</span><span>${esc(ms[ms.length-1][0])}</span></div></div>`}
 function syncYears(){
   const ys=yearsOf(S.mode);if(!ys)return;
   if(!S.yearOf[S.mode])S.yearOf[S.mode]=ys[ys.length-1];
@@ -74,7 +147,7 @@ function layout(){
   // Tab 順序：本島由北到南，離島放最後
   const order=f=>(boxes[f.id]?1e4:0)+cent[f.id][1];
   gLand.selectAll('path.county').data(feats,f=>f.id).join('path').attr('class','county').attr('d',f=>paths[f.id](f))
-    .attr('tabindex',0).attr('role','button').attr('aria-label',f=>names[f.id])
+    .attr('tabindex',0).attr('role','button').attr('aria-label',f=>cName(f.id))
     .sort((a,b)=>order(a)-order(b))
     .on('click',(e,f)=>{pick(f.id);touchTip(e,()=>tip(e,f.id))})
     .on('keydown',(e,f)=>{
@@ -88,12 +161,12 @@ function layout(){
   const lblPos=f=>[cent[f.id][0],'WZ'.includes(f.id)?cent[f.id][1]+bh/2+16:cent[f.id][1]+4+({I:-9,Q:9,O:-6,A:-8}[f.id]||0)];
   const placed=[],show={},prio=f=>('AFHBDE'.includes(f.id)?0:1);
   for(const f of[...feats].sort((a,b)=>prio(a)-prio(b))){
-    const[x,y]=lblPos(f),w=names[f.id].length*12+4,box=[x-w/2,y-12,x+w/2,y+2];
+    const[x,y]=lblPos(f),txt=cShort(f.id),w=isEn()?txt.length*7.2+6:txt.length*12+4,box=[x-w/2,y-12,x+w/2,y+2];
     const hit=placed.some(b=>box[0]<b[2]&&box[2]>b[0]&&box[1]<b[3]&&box[3]>b[1]);
     const narrowSkip=W<520&&!'AEBHDF'.includes(f.id);  // 窄螢幕只標六都
     show[f.id]=!hit&&!narrowSkip;if(show[f.id])placed.push(box)}
   gLbl.selectAll('text').data(feats,f=>f.id).join('text').attr('class','lbl').attr('text-anchor','middle')
-    .attr('x',f=>lblPos(f)[0]).attr('y',f=>lblPos(f)[1]).text(f=>show[f.id]?names[f.id]:'');
+    .attr('x',f=>lblPos(f)[0]).attr('y',f=>lblPos(f)[1]).text(f=>show[f.id]?cShort(f.id):'');
   draw()}
 
 // 觸控沒有滑過，點選後在點的位置短暫顯示提示框
@@ -109,40 +182,44 @@ function arcPath(a,b){const[x1,y1]=a,[x2,y2]=b,mx=(x1+x2)/2,my=(y1+y2)/2,dx=x2-x
 // ---- 鄉鎮下鑽：縣市選取後可進入該縣市的鄉鎮市區（日夜潮汐、國內遷徙） ----
 const pctFmt=v=>(v>=0?'+':'−')+Math.abs(v*100).toFixed(1)+'%';
 const permil=v=>(v>=0?'+':'−')+Math.abs(v).toFixed(1)+'‰';
-const tName=c=>(S.townNames&&S.townNames[c])||c;
+const tName=c=>isEn()?((S.townNamesEn&&S.townNamesEn[c])||(S.townNames&&S.townNames[c])||c):((S.townNames&&S.townNames[c])||c);
 // 鄉鎮資料（towns-data.json）與邊界（towns.json）只在第一次下鑽時載入
 function townSpec(){
   if(!TD)return null;
   if(S.mode==='tide'&&TD.tide&&Object.keys(TD.tide).length){const TT=TD.tide;return{
     val:c=>{const t=TT[c],d=dayOf(t),n=nightOf(t);return d!=null&&n?d/n-1:null},fv:pctFmt,
-    hi:'日間人口增幅最大',lo:'日間人口減少最多',what:`顏色為${wkName()}日間相對夜間的增減`,
-    tip:c=>{const t=TT[c];return t?`${wkName()}夜間 ${fmt(nightOf(t))}<br>${wkName()}日間 ${fmt(dayOf(t))}`:''},
-    note:(c,v)=>{const t=TT[c];return`${wkName()}夜間 ${fmt(nightOf(t))}・日間 ${fmt(dayOf(t))}（${pctFmt(v)}）`},
-    detail:(c,cOut)=>rows(`${wkName()}旅次・依時段`,['早晨','中午','午後','晚上'].map((n,i)=>[n,(tripsOf(TT[c])||[])[i]]),cOut)}}
+    hi:isEn()?'Largest daytime gain':'日間人口增幅最大',lo:isEn()?'Largest daytime drop':'日間人口減少最多',
+    what:isEn()?`Shading: ${wkName().toLowerCase()} daytime vs. nighttime change`:`顏色為${wkName()}日間相對夜間的增減`,
+    tip:c=>{const t=TT[c];return t?(isEn()?`${wkName()} night ${fmt(nightOf(t))}<br>${wkName()} day ${fmt(dayOf(t))}`:`${wkName()}夜間 ${fmt(nightOf(t))}<br>${wkName()}日間 ${fmt(dayOf(t))}`):''},
+    note:(c,v)=>{const t=TT[c];return isEn()?`${wkName()} night ${fmt(nightOf(t))} · day ${fmt(dayOf(t))} (${pctFmt(v)})`:`${wkName()}夜間 ${fmt(nightOf(t))}・日間 ${fmt(dayOf(t))}（${pctFmt(v)}）`},
+    detail:(c,cOut)=>rows(isEn()?`${wkName()} trips · by time of day`:`${wkName()}旅次・依時段`,(isEn()?['Morning','Midday','Afternoon','Evening']:['早晨','中午','午後','晚上']).map((n,i)=>[n,(tripsOf(TT[c])||[])[i]]),cOut)}}
   const MT=S.mode==='migration'&&TD.migration&&TD.migration[S.year];
   const hasNat=MT&&Object.values(MT).some(t=>t.length>3);
   const tcomp=(c,cOut)=>{const t=MT[c];return t&&t.length>3?comp(t[3],t[4],t[0]!=null&&t[1]!=null?t[0]-t[1]:null,t[2],true):''};
   if(MT&&S.view==='nat'&&hasNat){return{
     val:c=>{const t=MT[c];return t&&t[3]!=null&&t[4]!=null&&t[2]?(t[3]-t[4])/t[2]*1000:null},fv:permil,
-    hi:'自然增加率最高',hiNeg:'自然減少最少',lo:'自然減少最多',what:`顏色為 ${S.year} 年每千人自然增加（出生－死亡）`,
-    tip:c=>{const t=MT[c];return t?`出生 ${fmt(t[3])}<br>死亡 ${fmt(t[4])}<br>人口 ${fmt(t[2])}`:''},
-    note:(c,v)=>{const t=MT[c];return`${S.year} 年　出生 ${fmt(t[3])}・死亡 ${fmt(t[4])}・每千人 ${v==null?'—':permil(v)}`},
+    hi:isEn()?'Highest natural increase':'自然增加率最高',hiNeg:isEn()?'Smallest natural decline':'自然減少最少',lo:isEn()?'Largest natural decline':'自然減少最多',
+    what:isEn()?`Shading: ${S.year} natural change per 1,000 (births − deaths)`:`顏色為 ${S.year} 年每千人自然增加（出生－死亡）`,
+    tip:c=>{const t=MT[c];return t?(isEn()?`Births ${fmt(t[3])}<br>Deaths ${fmt(t[4])}<br>Pop. ${fmt(t[2])}`:`出生 ${fmt(t[3])}<br>死亡 ${fmt(t[4])}<br>人口 ${fmt(t[2])}`):''},
+    note:(c,v)=>{const t=MT[c];return isEn()?`${S.year} · Births ${fmt(t[3])} · Deaths ${fmt(t[4])} · ${v==null?'—':permil(v)} per 1,000`:`${S.year} 年　出生 ${fmt(t[3])}・死亡 ${fmt(t[4])}・每千人 ${v==null?'—':permil(v)}`},
     detail:tcomp}}
   if(MT){return{
     val:c=>{const t=MT[c];return t&&t[0]!=null&&t[1]!=null&&t[2]?(t[0]-t[1])/t[2]*1000:null},fv:permil,
-    hi:'淨遷入率最高',lo:'淨遷出率最高',what:`顏色為 ${S.year} 年每千人淨遷入（含跨縣市、縣市內跨鄉鎮、國外與初設戶籍）`,
-    tip:c=>{const t=MT[c];return t?`遷入 ${fmt(t[0])}<br>遷出 ${fmt(t[1])}<br>人口 ${fmt(t[2])}`:''},
-    note:(c,v)=>{const t=MT[c];return`${S.year} 年　遷入 ${fmt(t[0])}・遷出 ${fmt(t[1])}・每千人 ${v==null?'—':permil(v)}`},
+    hi:isEn()?'Highest net in-migration':'淨遷入率最高',lo:isEn()?'Highest net out-migration':'淨遷出率最高',
+    what:isEn()?`Shading: ${S.year} net migration per 1,000 (incl. intra-county, international & initial reg.)`:`顏色為 ${S.year} 年每千人淨遷入（含跨縣市、縣市內跨鄉鎮、國外與初設戶籍）`,
+    tip:c=>{const t=MT[c];return t?(isEn()?`In ${fmt(t[0])}<br>Out ${fmt(t[1])}<br>Pop. ${fmt(t[2])}`:`遷入 ${fmt(t[0])}<br>遷出 ${fmt(t[1])}<br>人口 ${fmt(t[2])}`):''},
+    note:(c,v)=>{const t=MT[c];return isEn()?`${S.year} · In ${fmt(t[0])} · Out ${fmt(t[1])} · ${v==null?'—':permil(v)} per 1,000`:`${S.year} 年　遷入 ${fmt(t[0])}・遷出 ${fmt(t[1])}・每千人 ${v==null?'—':permil(v)}`},
     detail:hasNat?tcomp:()=>''}}
   return null}
 const hasTowns=()=>S.mode==='tide'?!!D.tide.hasTowns:S.mode==='migration'&&(M().townYears||[]).includes(S.year);
 async function enterTowns(cid){
-  if(!townTopo||!TD){const btn=$('townBtn');if(btn){btn.disabled=true;btn.textContent='載入鄉鎮資料…'}
+  if(!townTopo||!TD){const btn=$('townBtn');if(btn){btn.disabled=true;btn.textContent=isEn()?'Loading townships…':'載入鄉鎮資料…'}
     [townTopo,TD]=await Promise.all([fetch('data/towns.json').then(r=>r.json()),fetch('data/towns-data.json').then(r=>r.json())])}
   S.townFeats=topojson.feature(townTopo,townTopo.objects.towns).features
     .filter(f=>f.properties.COUNTYID===cid).map(f=>(f.id=f.properties.TOWNCODE,f))
     .sort((a,b)=>d3.geoCentroid(b)[1]-d3.geoCentroid(a)[1]);  // Tab 順序：由北到南（只排一次，重畫時不移動節點以免失去焦點）
   S.townNames=Object.fromEntries(S.townFeats.map(f=>[f.id,f.properties.TOWNNAME]));
+  S.townNamesEn=Object.fromEntries(S.townFeats.map(f=>[f.id,f.properties.TOWNENG||f.properties.TOWNNAME]));
   S.town=cid;S.townSel=null;$('tip').style.opacity=0;draw();$('townBack')&&$('townBack').focus()}
 function exitTowns(){const c=S.town;S.town=null;S.townSel=null;S.townFeats=null;$('tip').style.opacity=0;draw();
   const p=[...document.querySelectorAll('path.county')].find(n=>n.__data__&&n.__data__.id===c);p&&p.focus()}
@@ -166,11 +243,11 @@ function drawTowns(sp,cIn,cOut,land){
     .on('focus',(e,f)=>{const r=e.currentTarget.getBoundingClientRect();townTip({clientX:r.left+r.width/2,clientY:r.top+r.height/2},f.id)})
     .on('blur',hide).on('mousemove',(e,f)=>townTip(e,f.id)).on('mouseleave',hide);
   const ranked=fs.map(f=>[tName(f.id),sp.val(f.id)]).filter(d=>d[1]!=null).sort((a,b)=>b[1]-a[1]);
-  let side=`<button class="btn wide" id="townBack">← 返回縣市（Esc）</button>`;
-  if(S.townSel){$('selName').textContent=`${names[S.town]} ${tName(S.townSel)}`;
+  let side=`<button class="btn wide" id="townBack">${isEn()?'← Back to counties (Esc)':'← 返回縣市（Esc）'}</button>`;
+  if(S.townSel){$('selName').textContent=`${cName(S.town)} ${tName(S.townSel)}`;
     $('selNote').textContent=sp.note(S.townSel,sp.val(S.townSel));side+=sp.detail(S.townSel,cOut)}
-  else{$('selName').textContent=`${names[S.town]}・鄉鎮市區`;
-    $('selNote').textContent=`${fs.length} 個鄉鎮市區；${sp.what}`;
+  else{$('selName').textContent=isEn()?`${cName(S.town)} · Townships`:`${cName(S.town)}・鄉鎮市區`;
+    $('selNote').textContent=isEn()?`${fs.length} townships; ${sp.what}`:`${fs.length} 個鄉鎮市區；${sp.what}`;
     const sc=v=>v>=0?cIn:cOut,hi=sp.hiNeg&&ranked.length&&ranked[0][1]<0?sp.hiNeg:sp.hi;
     side+=rows(hi,ranked.slice(0,5),sc,sp.fv)+rows(sp.lo,ranked.slice(-5).reverse(),sc,sp.fv)}
   return side}
@@ -184,12 +261,12 @@ function draw(){
   for(const el of[$('seg-k'),$('k-k')])el.style.display=inTowns?'none':'';
   $('weekBox').hidden=!hasWeekend();
   d3.selectAll('.county').classed('sel',f=>f.id===S.sel).attr('aria-pressed',f=>String(f.id===S.sel));
-  $('selName').textContent=S.sel?names[S.sel]:'全台';
+  $('selName').textContent=S.sel?cName(S.sel):(isEn()?'All Taiwan':'全台');
   let arcs=[],fill=()=>land,side='',legend='',bubbles=[];
   if(S.mode==='migration'){
     const{od,ins,outs}=flowsOf(y);const net=id=>(ins[id]||0)-(outs[id]||0);
     const P=M().pop&&M().pop[y],per=id=>P?net(id)/P[id]*1000:net(id);
-    const C=CH(y),nat=natOn(),townBtn=()=>hasTowns()?`<button class="btn wide" id="townBtn">看${esc(names[S.sel])}的鄉鎮市區</button>`:'';
+    const C=CH(y),nat=natOn(),townBtn=()=>hasTowns()?`<button class="btn wide" id="townBtn">${isEn()?`Explore ${esc(cName(S.sel))} townships`:`看${esc(cName(S.sel))}的鄉鎮市區`}</button>`:'';
     const natv=id=>{const c=C&&C[id];return c&&c[0]!=null&&c[1]!=null?c[0]-c[1]:null};
     const natPer=id=>{const v=natv(id);return v==null||!P?null:v/P[id]*1000};
     const val=nat?natPer:per;
@@ -200,62 +277,65 @@ function draw(){
       if(S.sel&&o!==S.sel&&d!==S.sel)continue;arcs.push({o,d,v})}
     arcs.sort((a,b)=>b.v-a.v);arcs=arcs.slice(0,S.sel?24:D.meta.maxArcs);
     if(nat){arcs=[];
-      legend=`<span><i style="background:${cIn}"></i>出生多於死亡</span><span><i style="background:${cOut}"></i>死亡多於出生</span><span>縣市顏色：每千人自然增加</span>`;
+      legend=isEn()?`<span><i style="background:${cIn}"></i>Births exceed deaths</span><span><i style="background:${cOut}"></i>Deaths exceed births</span><span>Shading: natural change per 1,000</span>`:`<span><i style="background:${cIn}"></i>出生多於死亡</span><span><i style="background:${cOut}"></i>死亡多於出生</span><span>縣市顏色：每千人自然增加</span>`;
       const T=k=>sum(Object.fromEntries(Object.keys(names).map(id=>[id,C[id][k]])));
       if(S.sel){const id=S.sel,c=C[id],v=natv(id);
-        $('selNote').textContent=`${y} 年　出生 ${fmt(c[0])}・死亡 ${fmt(c[1])}・自然增加 ${v==null?'—':signed(v)}${natPer(id)!=null?`（每千人 ${permil(natPer(id))}）`:''}`;
+        $('selNote').textContent=isEn()?`${y} · Births ${fmt(c[0])} · Deaths ${fmt(c[1])} · Natural change ${v==null?'—':signed(v)}${natPer(id)!=null?` (${permil(natPer(id))} per 1,000)`:''}`:`${y} 年　出生 ${fmt(c[0])}・死亡 ${fmt(c[1])}・自然增加 ${v==null?'—':signed(v)}${natPer(id)!=null?`（每千人 ${permil(natPer(id))}）`:''}`;
         side=townBtn()+ccomp(id)}
       else{const b=T(0),d=T(1),so=T(2);
-        $('selNote').textContent=`${y} 年全國出生 ${fmt(b)}、死亡 ${fmt(d)}，自然增加 ${signed(b-d)}，社會增加 ${signed(so)}`;
-        const ranked=Object.keys(names).map(id=>[names[id],natPer(id)]).filter(d=>d[1]!=null).sort((a,b)=>b[1]-a[1]);
-        const both=Object.keys(names).filter(id=>natv(id)>0&&C[id][2]>0).map(id=>names[id]);
+        $('selNote').textContent=isEn()?`${y} national births ${fmt(b)}, deaths ${fmt(d)} · natural change ${signed(b-d)}, net migration ${signed(so)}`:`${y} 年全國出生 ${fmt(b)}、死亡 ${fmt(d)}，自然增加 ${signed(b-d)}，社會增加 ${signed(so)}`;
+        const ranked=Object.keys(names).map(id=>[cName(id),natPer(id)]).filter(d=>d[1]!=null).sort((a,b)=>b[1]-a[1]);
+        const both=Object.keys(names).filter(id=>natv(id)>0&&C[id][2]>0).map(id=>cName(id));
         const sc=v=>v>=0?cIn:cOut,allNeg=ranked.length&&ranked[0][1]<0;
-        side=rows(allNeg?'自然減少最少':'自然增加率最高',ranked.slice(0,5),sc,permil)+rows('自然減少最多',ranked.slice(-5).reverse(),sc,permil)+
-          `<p class="note">${allNeg?`${y} 年每個縣市都是死亡多於出生。`:''}${both.length?`自然增加與社會增加都是正的：${esc(both.join('、'))}。`:`${y} 年沒有縣市的自然增加與社會增加同時為正。`}</p>`+
-          spark(y,cIn,M().births,'每月全國出生數','人')}}
+        const summary=isEn()?`${allNeg?`Deaths exceeded births in every county in ${y}. `:''}${both.length?`Positive in both natural change and net migration: ${esc(both.join(', '))}.`:`No county had both positive natural change and net migration in ${y}.`}`:`${allNeg?`${y} 年每個縣市都是死亡多於出生。`:''}${both.length?`自然增加與社會增加都是正的：${esc(both.join('、'))}。`:`${y} 年沒有縣市的自然增加與社會增加同時為正。`}`;
+        side=rows(isEn()?(allNeg?'Smallest natural decline':'Highest natural increase'):(allNeg?'自然減少最少':'自然增加率最高'),ranked.slice(0,5),sc,permil)+
+          rows(isEn()?'Largest natural decline':'自然減少最多',ranked.slice(-5).reverse(),sc,permil)+
+          `<p class="note">${summary}</p>`+
+          spark(y,cIn,M().births,isEn()?'Monthly national births':'每月全國出生數',isEn()?'births':'人')}}
     else{
-    legend=`<span><i style="background:${cIn}"></i>流入／淨流入</span><span><i style="background:${cOut}"></i>流出／淨流出</span><span>縣市顏色：${P?'每千人淨遷徙':'淨遷徙人數'}</span>`;
-    if(S.sel){const id=S.sel;$('selNote').textContent=`${y} 年　遷入 ${fmt(ins[id])}・遷出 ${fmt(outs[id])}・淨 ${net(id)>0?'+':''}${fmt(net(id))}${P?`（每千人 ${per(id)>0?'+':''}${per(id).toFixed(1).replace('-','−')}）`:''}`;
+    legend=isEn()?`<span><i style="background:${cIn}"></i>Inflow / Net gain</span><span><i style="background:${cOut}"></i>Outflow / Net loss</span><span>Shading: ${P?'net migration per 1,000':'net migrants'}</span>`:`<span><i style="background:${cIn}"></i>流入／淨流入</span><span><i style="background:${cOut}"></i>流出／淨流出</span><span>縣市顏色：${P?'每千人淨遷徙':'淨遷徙人數'}</span>`;
+    if(S.sel){const id=S.sel;
+      $('selNote').textContent=isEn()?`${y} · In ${fmt(ins[id])} · Out ${fmt(outs[id])} · Net ${net(id)>0?'+':''}${fmt(net(id))}${P?` (${per(id)>0?'+':''}${per(id).toFixed(1).replace('-','−')} per 1,000)`:''}`:`${y} 年　遷入 ${fmt(ins[id])}・遷出 ${fmt(outs[id])}・淨 ${net(id)>0?'+':''}${fmt(net(id))}${P?`（每千人 ${per(id)>0?'+':''}${per(id).toFixed(1).replace('-','−')}）`:''}`;
       const top=Object.entries(od).map(([o,r])=>[o,r[id]]).filter(x=>x[1]!=null).sort((a,b)=>b[1]-a[1]).slice(0,6);
       const dest=Object.entries(od[id]||{}).filter(x=>x[1]!=null).sort((a,b)=>b[1]-a[1]).slice(0,6);
-      side=townBtn()+rows('主要來源縣市',top.map(([o,v])=>[names[o],v]),cIn)+rows('主要去向縣市',dest.map(([d,v])=>[names[d],v]),cOut)+ccomp(id)}
-    else{$('selNote').textContent=`${y} 年跨縣市遷徙 ${fmt(sum(ins))} 人次`;
-      const ranked=Object.keys(names).map(id=>[names[id],net(id)]).sort((a,b)=>b[1]-a[1]);
-      side=rows('淨流入最多',ranked.slice(0,5),cIn)+rows('淨流出最多',ranked.slice(-5).reverse().map(([n,v])=>[n,-v]),cOut)+spark(y,cIn)}}
-    $('rule').textContent='規則：按年加總後小於 10 的格子不公開；任一縣市只藏一格時再多藏一格；一次最多 '+D.meta.maxArcs+' 條流線。';
+      side=townBtn()+rows(isEn()?'Top origins':'主要來源縣市',top.map(([o,v])=>[cName(o),v]),cIn)+rows(isEn()?'Top destinations':'主要去向縣市',dest.map(([d,v])=>[cName(d),v]),cOut)+ccomp(id)}
+    else{$('selNote').textContent=isEn()?`${y} inter-county moves: ${fmt(sum(ins))}`:`${y} 年跨縣市遷徙 ${fmt(sum(ins))} 人次`;
+      const ranked=Object.keys(names).map(id=>[cName(id),net(id)]).sort((a,b)=>b[1]-a[1]);
+      side=rows(isEn()?'Top net inflow':'淨流入最多',ranked.slice(0,5),cIn)+rows(isEn()?'Top net outflow':'淨流出最多',ranked.slice(-5).reverse().map(([n,v])=>[n,-v]),cOut)+spark(y,cIn)}}
+    $('rule').textContent=isEn()?`Rules: cells under 10 after annual aggregation are suppressed; secondary suppression hides a second cell when only one is hidden in a county; max ${D.meta.maxArcs} flow arcs shown.`:'規則：按年加總後小於 10 的格子不公開；任一縣市只藏一格時再多藏一格；一次最多 '+D.meta.maxArcs+' 條流線。';
     if(inTowns){side=drawTowns(tsp,cIn,cOut,land);arcs=[]}
   }else if(S.mode==='immigration'){
     const F=I().counties[y],N=I().national[y],P=I().pop[y];const rate=id=>(F[id].total||0)/P[id]*1000;
     const mx=d3.max(Object.keys(names),rate);
     fill=id=>d3.interpolateRgb(land,cIn)(Math.sqrt(rate(id)/mx)*.85);
-    const asOf=I().months[y]<12?`${y} 年 ${I().months[y]} 月底`:`${y} 年底`;
-    legend=`<span><i style="background:${cIn}"></i>每千名戶籍人口的外來居留人數（越深越多）</span>`;
+    const asOf=isEn()?(I().months[y]<12?`End of ${MON_EN[I().months[y]]} ${y}`:`End of ${y}`):(I().months[y]<12?`${y} 年 ${I().months[y]} 月底`:`${y} 年底`);
+    legend=isEn()?`<span><i style="background:${cIn}"></i>Foreign residents per 1,000 registered pop. (darker = higher)</span>`:`<span><i style="background:${cIn}"></i>每千名戶籍人口的外來居留人數（越深越多）</span>`;
     const NT=(I().nationality||{})[y];
-    const natRows=rows('全國・依身分別（不細分到縣市）',Object.entries(N.parts),cOut)+
-      (NT?rows(`全國・外國人依國籍（${NT.year} 年底）`,NT.top,cOut)+
-        `<p class="note">${NT.year} 年底外僑居留 ${fmt(NT.total)} 人，其中移工 ${fmt(NT.migrant_workers)} 人。國籍只提供全國數字。</p>`:'');
-    if(S.sel){const r=F[S.sel];$('selNote').textContent=`${asOf}　居留 ${fmt(r.total)} 人・每千人 ${rate(S.sel).toFixed(1)}`;
+    const natRows=rows(isEn()?'National · by status (county breakdown withheld)':'全國・依身分別（不細分到縣市）',Object.entries(N.parts).map(([k,v])=>[trStatus(k),v]),cOut)+
+      (NT?rows(isEn()?`National · foreign nationals by nationality (end of ${NT.year})`:`全國・外國人依國籍（${NT.year} 年底）`,NT.top.map(([k,v])=>[trNat(k),v]),cOut)+
+        `<p class="note">${isEn()?`End of ${NT.year}: ${fmt(NT.total)} foreign nationals, including ${fmt(NT.migrant_workers)} migrant workers. Nationality is national-level only.`:`${NT.year} 年底外僑居留 ${fmt(NT.total)} 人，其中移工 ${fmt(NT.migrant_workers)} 人。國籍只提供全國數字。`}</p>`:'');
+    if(S.sel){const r=F[S.sel];$('selNote').textContent=isEn()?`${asOf} · ${fmt(r.total)} residents · ${rate(S.sel).toFixed(1)} per 1,000`:`${asOf}　居留 ${fmt(r.total)} 人・每千人 ${rate(S.sel).toFixed(1)}`;
       side=natRows}
-    else{$('selNote').textContent=`${asOf}外來人口居留 ${fmt(N.total)} 人`;
-      side=rows('每千人最多',Object.keys(names).map(id=>[names[id],rate(id)]).sort((a,b)=>b[1]-a[1]).slice(0,5),cIn,v=>v.toFixed(1))+
-        natRows+spark(y,cIn,I().monthly,'每月底外來人口居留人數','人')}
-    $('rule').textContent='規則：移民資料最細到縣市，縣市只公開總數；身分別與國籍只給全國總量；逾期居留不上地圖。';
+    else{$('selNote').textContent=isEn()?`${asOf}: ${fmt(N.total)} foreign residents`:`${asOf}外來人口居留 ${fmt(N.total)} 人`;
+      side=rows(isEn()?'Highest per 1,000':'每千人最多',Object.keys(names).map(id=>[cName(id),rate(id)]).sort((a,b)=>b[1]-a[1]).slice(0,5),cIn,v=>v.toFixed(1))+
+        natRows+spark(y,cIn,I().monthly,isEn()?'Month-end foreign residents':'每月底外來人口居留人數',isEn()?'residents':'人')}
+    $('rule').textContent=isEn()?'Rules: county data shows totals only; status and nationality breakdowns are national totals only; overstay records are excluded.':'規則：移民資料最細到縣市，縣市只公開總數；身分別與國籍只給全國總量；逾期居留不上地圖。';
   }else{
     const T=D.tide.counties,k=S.tide,pct=(a,b)=>((a/b-1)*100).toFixed(1).replace('-','−');
-    const when=D.tide.period?`${D.tide.period.slice(0,4)} 年 ${+D.tide.period.slice(5)} 月`:'';
-    $('tideNote').textContent=when?`資料時點：${when}，${wkName()}一個月內行動裝置最常出現的位置。夜間為 19 時至隔日 7 時，日間為 7 時至 19 時。`:'';// 圓的比例尺取平日、假日的最大值，切換時大小可直接比較
+    const when=D.tide.period?(isEn()?`${MON_EN[+D.tide.period.slice(5)]} ${D.tide.period.slice(0,4)}`:`${D.tide.period.slice(0,4)} 年 ${+D.tide.period.slice(5)} 月`):'';
+    $('tideNote').textContent=when?(isEn()?`Period: ${when}, most frequent mobile-device locations on ${wkName().toLowerCase()}s. Nighttime: 19:00–07:00; daytime: 07:00–19:00.`:`資料時點：${when}，${wkName()}一個月內行動裝置最常出現的位置。夜間為 19 時至隔日 7 時，日間為 7 時至 19 時。`):'';// 圓的比例尺取平日、假日的最大值，切換時大小可直接比較
     const r=d3.scaleSqrt().domain([0,d3.max(Object.values(T),t=>Math.max(t.day||0,t.night||0,t.day_weekend||0,t.night_weekend||0))]).range([0,Math.min(W,H)*.075]);
     const kv=t=>k==='day'?dayOf(t):nightOf(t);
     bubbles=Object.keys(T).map(id=>({id,r:r(kv(T[id])||0),g:(dayOf(T[id])||0)/(nightOf(T[id])||1)}));
-    legend=`<span><i style="background:${cIn}"></i>白天人變多</span><span><i style="background:${cOut}"></i>白天人變少</span>`;
-    if(S.sel){const t=T[S.sel],n=nightOf(t),d=dayOf(t),wn=wkName();$('selNote').textContent=`${wn}夜間 ${fmt(n)}・日間 ${fmt(d)}（${d>=n?'+':''}${pct(d,n)}%）`+
-        (t.registered?`；戶籍 ${fmt(t.registered)}，${wn}夜間比戶籍${n>=t.registered?'多':'少'} ${fmt(Math.abs(n-t.registered))}`:'');
-      side=(hasTowns()?`<button class="btn wide" id="townBtn">看${esc(names[S.sel])}的鄉鎮市區</button>`:'')+
-        rows(`${wkName()}旅次・依時段`,['早晨','中午','午後','晚上'].map((n,i)=>[n,(tripsOf(t)||[])[i]]),cOut)}
-    else{$('selNote').textContent=k==='day'?'白天：人往都市核心集中':'夜間：人回到住的地方';
-      const g=Object.keys(T).map(id=>[names[id],(dayOf(T[id])/nightOf(T[id])-1)*100]).sort((a,b)=>b[1]-a[1]);
-      side=rows('日間人口增幅最大',g.slice(0,4),cIn,v=>'+'+v.toFixed(1)+'%')+rows('日間人口減少最多',g.slice(-4).reverse().map(([n,v])=>[n,-v]),cOut,v=>'−'+v.toFixed(1)+'%')}
-    $('rule').textContent='資料型態：電信信令人口統計，以基地台訊號推估，不含個人資料；可下鑽到鄉鎮市區，不定期發布。';
+    legend=isEn()?`<span><i style="background:${cIn}"></i>More people by day</span><span><i style="background:${cOut}"></i>Fewer people by day</span>`:`<span><i style="background:${cIn}"></i>白天人變多</span><span><i style="background:${cOut}"></i>白天人變少</span>`;
+    if(S.sel){const t=T[S.sel],n=nightOf(t),d=dayOf(t),wn=wkName();
+      $('selNote').textContent=isEn()?`${wn} night ${fmt(n)} · day ${fmt(d)} (${d>=n?'+':''}${pct(d,n)}%)`+(t.registered?`; registered ${fmt(t.registered)} (${wn.toLowerCase()} night ${fmt(Math.abs(n-t.registered))} ${n>=t.registered?'above':'below'})`:''):`${wn}夜間 ${fmt(n)}・日間 ${fmt(d)}（${d>=n?'+':''}${pct(d,n)}%）`+(t.registered?`；戶籍 ${fmt(t.registered)}，${wn}夜間比戶籍${n>=t.registered?'多':'少'} ${fmt(Math.abs(n-t.registered))}`:'');
+      side=(hasTowns()?`<button class="btn wide" id="townBtn">${isEn()?`Explore ${esc(cName(S.sel))} townships`:`看${esc(cName(S.sel))}的鄉鎮市區`}</button>`:'')+
+        rows(isEn()?`${wkName()} trips · by time of day`:`${wkName()}旅次・依時段`,(isEn()?['Morning','Midday','Afternoon','Evening']:['早晨','中午','午後','晚上']).map((n,i)=>[n,(tripsOf(t)||[])[i]]),cOut)}
+    else{$('selNote').textContent=isEn()?(k==='day'?'Daytime: population concentrates in urban cores':'Nighttime: population returns to residential areas'):(k==='day'?'白天：人往都市核心集中':'夜間：人回到住的地方');
+      const g=Object.keys(T).map(id=>[cName(id),(dayOf(T[id])/nightOf(T[id])-1)*100]).sort((a,b)=>b[1]-a[1]);
+      side=rows(isEn()?'Largest daytime gain':'日間人口增幅最大',g.slice(0,4),cIn,v=>'+'+v.toFixed(1)+'%')+rows(isEn()?'Largest daytime drop':'日間人口減少最多',g.slice(-4).reverse().map(([n,v])=>[n,-v]),cOut,v=>'−'+v.toFixed(1)+'%')}
+    $('rule').textContent=isEn()?'Data type: telecom signaling population estimated from base stations, containing no personal data; supports township drill-down; released irregularly.':'資料型態：電信信令人口統計，以基地台訊號推估，不含個人資料；可下鑽到鄉鎮市區，不定期發布。';
     if(inTowns){side=drawTowns(tsp,cIn,cOut,land);bubbles=[]}
   }
   d3.selectAll('.county').attr('fill',f=>fill(f.id)).style('fill',f=>fill(f.id));
@@ -273,11 +353,11 @@ function draw(){
   $('viewBox').hidden=!(S.mode==='migration'&&CH(y));for(const v of['mig','nat'])$('v-'+v).setAttribute('aria-pressed',S.view===v);$('tideBox').hidden=S.mode!=='tide';
   const src=sourceHtml();$('src').className='src '+src.cls;$('src').innerHTML=src.html;
   let note=null;if(S.mode==='migration'){const parts=[];
-    if(M().scope&&M().scope[y]==='municipal')parts.push('這一年的流線只顯示與六都相關的流向（遷入遷出統計只拆到六都；完整縣市流向自 2024 年起）。');
-    if(M().months[y]<12)parts.push(`只有 ${M().months[y]} 個月的資料。`);
-    const gap=(M().changeGaps||{})[y];if(gap)parts.push(`${gap.map(p=>`${+p.slice(5)} 月`).join('、')}的出生、死亡資料官方查無，這一年不拆自然增加與社會增加。`);
-    if(M().notes[y])parts.push(M().notes[y]);note=parts.join(' ')||null}
-  else if(S.mode==='immigration')note=I().notes[y]||null;
+    if(M().scope&&M().scope[y]==='municipal')parts.push(isEn()?'Flow arcs this year show only flows involving the six special municipalities (in/out registration only breaks down the six municipalities; full inter-county OD starts in 2024).':'這一年的流線只顯示與六都相關的流向（遷入遷出統計只拆到六都；完整縣市流向自 2024 年起）。');
+    if(M().months[y]<12)parts.push(isEn()?`Partial year: ${M().months[y]} months of data only.`:`只有 ${M().months[y]} 個月的資料。`);
+    const gap=(M().changeGaps||{})[y];if(gap)parts.push(isEn()?`Official birth/death data for ${gap.map(p=>MON_EN[+p.slice(5)]).join(', ')} is unavailable; natural vs. migration breakdown is omitted for this year.`:`${gap.map(p=>`${+p.slice(5)} 月`).join('、')}的出生、死亡資料官方查無，這一年不拆自然增加與社會增加。`);
+    if(M().notes[y])parts.push(isEn()?(MIG_NOTES_EN[y]||M().notes[y]):M().notes[y]);note=parts.join(' ')||null}
+  else if(S.mode==='immigration')note=trImmNote(y,I().notes[y])||null;
   $('yrNote').hidden=!note;$('yrNote').textContent=note||'';
   const sp=$('spark');if(sp)sp.onclick=e=>{const t=e.target.closest('rect');if(t&&yearsOf(S.mode).includes(+t.dataset.y)){S.yearOf[S.mode]=S.year=+t.dataset.y;$('slider').value=S.year;draw()}};
   for(const m of['migration','immigration','tide'])$('t-'+m).setAttribute('aria-selected',S.mode===m);
@@ -286,23 +366,27 @@ function draw(){
 function rows(title,data,color,f=fmt){const mx=d3.max(data,d=>Math.abs(d[1]||0))||1,col=v=>typeof color==='function'?color(v):color;
   return`<div><p class="k">${esc(title)}</p><div class="rows">${data.map(([n,v])=>`<div class="row"><span>${esc(n)}</span><span class="bar" style="width:${v==null?2:Math.max(2,Math.abs(v)/mx*100)}%;background:${col(v)}"></span><span class="v">${esc(v==null?'<10':f(v))}</span></div>`).join('')}</div></div>`}
 
-function tip(e,id){const t=$('tip'),y=S.year;let h=`<b>${esc(names[id])}</b><br>`;
+function tip(e,id){const t=$('tip'),y=S.year;let h=`<b>${esc(cName(id))}</b><br>`;
   if(natOn()){const c=CH(y)[id],P=M().pop&&M().pop[y],v=c[0]!=null&&c[1]!=null?c[0]-c[1]:null;
-    h+=`出生 ${fmt(c[0])}<br>死亡 ${fmt(c[1])}<br>自然增加 ${v==null?'—':signed(v)}${v!=null&&P?`（每千人 ${permil(v/P[id]*1000)}）`:''}`}
-  else if(S.mode==='migration'){const{ins,outs}=flowsOf(y),n=(ins[id]||0)-(outs[id]||0),P=M().pop&&M().pop[y];h+=`遷入 ${fmt(ins[id])}<br>遷出 ${fmt(outs[id])}<br>淨 ${n>0?'+':''}${fmt(n)}${P?`（每千人 ${(n/P[id]*1000).toFixed(1).replace('-','−')}）`:''}`}
-  else if(S.mode==='immigration'){const v=I().counties[y][id].total;h+=`外來人口居留 ${fmt(v)}<br>每千人 ${v==null?'—':(v/I().pop[y][id]*1000).toFixed(1)}`}
-  else{const t=D.tide.counties[id];h+=`${wkName()}夜間 ${fmt(nightOf(t))}<br>${wkName()}日間 ${fmt(dayOf(t))}`+(t.registered?`<br>戶籍 ${fmt(t.registered)}`:'')}
+    h+=isEn()?`Births ${fmt(c[0])}<br>Deaths ${fmt(c[1])}<br>Natural change ${v==null?'—':signed(v)}${v!=null&&P?` (${permil(v/P[id]*1000)} per 1,000)`:''}`:`出生 ${fmt(c[0])}<br>死亡 ${fmt(c[1])}<br>自然增加 ${v==null?'—':signed(v)}${v!=null&&P?`（每千人 ${permil(v/P[id]*1000)}）`:''}`}
+  else if(S.mode==='migration'){const{ins,outs}=flowsOf(y),n=(ins[id]||0)-(outs[id]||0),P=M().pop&&M().pop[y];
+    h+=isEn()?`In ${fmt(ins[id])}<br>Out ${fmt(outs[id])}<br>Net ${n>0?'+':''}${fmt(n)}${P?` (${(n/P[id]*1000).toFixed(1).replace('-','−')} per 1,000)`:''}`:`遷入 ${fmt(ins[id])}<br>遷出 ${fmt(outs[id])}<br>淨 ${n>0?'+':''}${fmt(n)}${P?`（每千人 ${(n/P[id]*1000).toFixed(1).replace('-','−')}）`:''}`}
+  else if(S.mode==='immigration'){const v=I().counties[y][id].total;
+    h+=isEn()?`Foreign residents ${fmt(v)}<br>${v==null?'—':(v/I().pop[y][id]*1000).toFixed(1)} per 1,000`:`外來人口居留 ${fmt(v)}<br>每千人 ${v==null?'—':(v/I().pop[y][id]*1000).toFixed(1)}`}
+  else{const x=D.tide.counties[id];
+    h+=isEn()?`${wkName()} night ${fmt(nightOf(x))}<br>${wkName()} day ${fmt(dayOf(x))}`+(x.registered?`<br>Registered ${fmt(x.registered)}`:''):`${wkName()}夜間 ${fmt(nightOf(x))}<br>${wkName()}日間 ${fmt(dayOf(x))}`+(x.registered?`<br>戶籍 ${fmt(x.registered)}`:'')}
   t.innerHTML=h;const b=$('fig').getBoundingClientRect();
   t.style.left=Math.min(e.clientX-b.left+14,b.width-200)+'px';t.style.top=(e.clientY-b.top+14)+'px';t.style.opacity=1}
 
 function setMode(m){stop();S.mode=m;S.sel=null;S.town=null;S.townSel=null;syncYears();draw()}
 
-// ---- 網址記錄畫面狀態，可直接分享：#mode=tide&c=A&town=1&t=63000010&k=day&w=weekend ----
+// ---- 網址記錄畫面狀態，可直接分享：#mode=tide&c=A&town=1&t=63000010&k=day&w=weekend&lang=en ----
 const MODES=['migration','immigration','tide'];
 function stateHash(){const p=new URLSearchParams();p.set('mode',S.mode);
   if(S.mode!=='tide')p.set('y',S.year);if(S.mode==='migration'&&S.view!=='mig')p.set('v',S.view);
-  else{if(S.tide!=='night')p.set('k',S.tide);if(S.week!=='work')p.set('w',S.week)}
+  else if(S.mode==='tide'){if(S.tide!=='night')p.set('k',S.tide);if(S.week!=='work')p.set('w',S.week)}
   if(S.sel)p.set('c',S.sel);if(S.town)p.set('town','1');if(S.townSel)p.set('t',S.townSel);
+  if(isEn())p.set('lang','en');
   return'#'+p.toString()}
 function writeHash(){if(!S.ready)return;const h=stateHash();if(location.hash!==h)history.replaceState(null,'',h)}
 function readHash(){const h=decodeURIComponent(location.hash.slice(1));if(!h)return{};
@@ -311,7 +395,7 @@ function readHash(){const h=decodeURIComponent(location.hash.slice(1));if(!h)ret
 function syncTideButtons(){for(const k of['night','day'])$(k).setAttribute('aria-pressed',S.tide===k);
   for(const w of['work','weekend'])$(w).setAttribute('aria-pressed',S.week===w)}
 function applyState(q){
-  stop();if(MODES.includes(q.mode))S.mode=q.mode;syncYears();
+  stop();S.lang=q.lang==='en'?'en':'zh';if(MODES.includes(q.mode))S.mode=q.mode;syncYears();
   const ys=yearsOf(S.mode)||[];if(q.y&&ys.includes(+q.y)){S.year=S.yearOf[S.mode]=+q.y;$('slider').value=S.year}
   S.view=q.v==='nat'?'nat':'mig';if(['night','day'].includes(q.k))S.tide=q.k;if(['work','weekend'].includes(q.w))S.week=q.w;syncTideButtons();
   S.sel=names[q.c]?q.c:null;S.town=null;S.townSel=null;S.townFeats=null}
@@ -319,28 +403,30 @@ async function applyTowns(q){
   if(S.sel&&(q.town||q.t)&&hasTowns()){await enterTowns(S.sel);
     if(q.t&&S.townNames[q.t]){S.townSel=q.t;draw()}}}
 window.addEventListener('hashchange',async()=>{if(location.hash===stateHash())return;
-  const q=readHash();applyState(q);draw();await applyTowns(q);writeHash()});
+  const q=readHash();applyState(q);applyLang();layout();await applyTowns(q);writeHash()});
+$('langBtn').onclick=()=>{S.lang=isEn()?'zh':'en';applyLang();layout()};
 $('share').onclick=async()=>{writeHash();
-  try{await navigator.clipboard.writeText(location.href);$('shareNote').textContent='已複製連結'}
-  catch(e){$('shareNote').textContent='請從網址列複製：'+location.href}
+  try{await navigator.clipboard.writeText(location.href);$('shareNote').textContent=isEn()?'Link copied':'已複製連結'}
+  catch(e){$('shareNote').textContent=(isEn()?'Copy from address bar: ':'請從網址列複製：')+location.href}
   setTimeout(()=>$('shareNote').textContent='',4000)};
-function stop(){if(S.timer){clearInterval(S.timer);S.timer=null;$('play').textContent='播放'}}
+function stop(){if(S.timer){clearInterval(S.timer);S.timer=null;const t=isEn()?'Play':'播放';$('play').textContent=t;$('play').setAttribute('aria-label',t)}}
 for(const m of['migration','immigration','tide'])$('t-'+m).onclick=()=>setMode(m);
 $('slider').oninput=e=>{S.year=S.yearOf[S.mode]=+e.target.value;draw()};
 $('play').onclick=()=>{if(S.timer){stop();return}
-  const ys=yearsOf(S.mode),last=ys[ys.length-1];$('play').textContent='暫停';if(S.year>=last)S.year=ys[0]-1;
+  const ys=yearsOf(S.mode),last=ys[ys.length-1],t=isEn()?'Pause':'暫停';$('play').textContent=t;$('play').setAttribute('aria-label',t);if(S.year>=last)S.year=ys[0]-1;
   S.timer=setInterval(()=>{S.year=S.yearOf[S.mode]=S.year+1;$('slider').value=S.year;draw();if(S.year>=last)stop()},1100)};
 for(const k of['night','day'])$(k).onclick=()=>{S.tide=k;syncTideButtons();draw()};
 for(const w of['work','weekend'])$(w).onclick=()=>{S.week=w;syncTideButtons();draw()};
 for(const v of['mig','nat'])$('v-'+v).onclick=()=>{S.view=v;draw()};
 
+snapshotZh();
 Promise.all([fetch('data/flows.json').then(r=>r.json()),fetch('data/counties.json').then(r=>r.json())]).then(([data,topo])=>{
   D=data;
   for(const c of D.counties){names[c.id]=c.name;pops[c.id]=c.pop}
-  feats=topojson.feature(topo,topo.objects.counties).features.map(f=>(f.id=f.properties.COUNTYID,f));
+  feats=topojson.feature(topo,topo.objects.counties).features.map(f=>{f.id=f.properties.COUNTYID;if(f.properties.COUNTYENG)namesEn[f.id]=f.properties.COUNTYENG;return f});
   svg=d3.select('#map');gLand=svg.append('g');gArc=svg.append('g');gBub=svg.append('g');gLbl=svg.append('g');gTown=svg.append('g');
   $('load').remove();
-  const q=readHash();applyState(q);layout();
+  const q=readHash();applyState(q);applyLang();layout();
   document.querySelector('.main').classList.remove('loading');
   // 網址指定鄉鎮時先載入鄉鎮資料；之後才開始把狀態寫回網址，以免覆蓋分享來的網址
   applyTowns(q).catch(()=>{}).finally(()=>{S.ready=true;writeHash()});
@@ -349,5 +435,5 @@ Promise.all([fetch('data/flows.json').then(r=>r.json()),fetch('data/counties.jso
   const ro=new ResizeObserver(()=>{const f=$('fig'),s=f.clientWidth+'x'+f.clientHeight;if(s!==lastSize){lastSize=s;layout()}});ro.observe($('fig'));
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change',draw);
   new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
-}).catch(err=>{$('load').textContent='資料載入失敗：'+err.message});
+}).catch(err=>{$('load').textContent=(isEn()?'Failed to load data: ':'資料載入失敗：')+err.message});
 }

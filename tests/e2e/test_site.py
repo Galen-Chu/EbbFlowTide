@@ -455,3 +455,90 @@ def test_natural_increase_town_drilldown(browser, base_url):
     assert "出生" in pg.inner_text("#selNote")
     assert "社會增加含縣市內跨鄉鎮" in pg.inner_text("#side") or "小於 10" in pg.inner_text("#side")
     pg.close()
+
+
+def test_english_ui_toggle_and_modes(page):
+    assert page.evaluate("document.documentElement.lang") == "zh-Hant-TW"
+    page.click("#langBtn")
+    assert page.evaluate("document.documentElement.lang") == "en"
+    assert page.inner_text("#langBtn") == "中文"
+    assert page.inner_text("#t-migration") == "Migration"
+    assert page.inner_text("#t-immigration") == "Residency"
+    assert page.inner_text("#t-tide") == "Day/Night"
+    assert page.inner_text("#selName") == "All Taiwan"
+    assert "inter-county moves" in page.inner_text("#selNote")
+    assert "Official data |" in page.inner_text("#src")
+    assert "lang=en" in page.evaluate("location.hash")
+    # 選縣市（臺北市 -> Taipei City）
+    i = page.evaluate("[...document.querySelectorAll('path.county')].findIndex(p=>p.getAttribute('aria-label')==='Taipei City')")
+    assert i >= 0
+    page.locator("path.county").nth(i).dispatch_event("click")
+    assert page.inner_text("#selName") == "Taipei City"
+    assert "Top origins" in page.inner_text("#side")
+    # 切換到自然增加
+    if page.is_visible("#v-nat"):
+        page.click("#v-nat")
+        assert "Natural change" in page.inner_text("#selNote")
+        assert "Population change breakdown" in page.inner_text("#side")
+    # 移民居留模式
+    page.click("#t-immigration")
+    assert "foreign residents" in page.inner_text("#selNote")
+    assert "People from Mainland China" in page.inner_text("#side")
+    # 日夜潮汐模式與鄉鎮下鑽
+    page.click("#t-tide")
+    assert "Nighttime:" in page.inner_text("#selNote")
+    i = page.evaluate("[...document.querySelectorAll('path.county')].findIndex(p=>p.getAttribute('aria-label')==='Taipei City')")
+    page.locator("path.county").nth(i).dispatch_event("click")
+    page.click("#townBtn")
+    page.wait_for_selector("path.town")
+    assert page.inner_text("#selName") == "Taipei City · Townships"
+    assert page.locator("path.town").first.get_attribute("aria-label")  # TOWNENG
+    # 切回中文
+    page.click("#langBtn")
+    assert page.evaluate("document.documentElement.lang") == "zh-Hant-TW"
+    assert "lang=" not in page.evaluate("location.hash")
+    assert page.inner_text("#selName") == "臺北市・鄉鎮市區"
+    assert page.errors == []
+
+
+def test_english_url_hash_roundtrip_and_axe(browser, base_url):
+    pg = open_hash(browser, base_url, "#mode=tide&c=A&town=1&t=63000050&w=weekend&lang=en")
+    pg.wait_for_selector("path.town")
+    assert pg.evaluate("document.documentElement.lang") == "en"
+    assert "Taipei City" in pg.inner_text("#selName") and "Zhongzheng" in pg.inner_text("#selName")
+    assert "Weekend" in pg.inner_text("#selNote")
+    assert pg.errors == []
+    pg.close()
+    # 390px 手機版英文標籤不重疊
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    mpg = ctx.new_page()
+    libs = os.environ.get("LOCAL_LIBS")
+    if libs:
+        mpg.route("**/d3.min.js", lambda r: r.fulfill(path=f"{libs}/d3/dist/d3.min.js"))
+        mpg.route("**/topojson.min.js", lambda r: r.fulfill(path=f"{libs}/topojson/dist/topojson.min.js"))
+        mpg.route("**/fonts.googleapis.com/**", lambda r: r.fulfill(body="", content_type="text/css"))
+    mpg.goto(base_url + "#mode=migration&lang=en")
+    mpg.wait_for_selector("path.county")
+    boxes = mpg.evaluate("[...document.querySelectorAll('text.lbl')].filter(t=>t.textContent).map(t=>{const b=t.getBoundingClientRect();return[b.left,b.top,b.right,b.bottom]})")
+    for idx, a in enumerate(boxes):
+        for b in boxes[idx + 1:]:
+            assert not (a[0] < b[2] - 1 and a[2] > b[0] + 1 and a[1] < b[3] - 1 and a[3] > b[1] + 1), (a, b)
+    ctx.close()
+    # axe 可及性檢查（英文版）
+    axe = os.environ.get("AXE_PATH")
+    if axe:
+        actx = browser.new_context(bypass_csp=True)
+        apg = actx.new_page()
+        if libs:
+            apg.route("**/d3.min.js", lambda r: r.fulfill(path=f"{libs}/d3/dist/d3.min.js"))
+            apg.route("**/topojson.min.js", lambda r: r.fulfill(path=f"{libs}/topojson/dist/topojson.min.js"))
+            apg.route("**/fonts.googleapis.com/**", lambda r: r.fulfill(body="", content_type="text/css"))
+        apg.goto(base_url + "#mode=migration&lang=en")
+        apg.wait_for_selector("path.county")
+        apg.add_script_tag(path=axe)
+        res = apg.evaluate("async()=>await axe.run(document,{resultTypes:['violations']})")
+        bad = [(v["id"], v["impact"], len(v["nodes"])) for v in res["violations"]
+               if v["impact"] in ("serious", "critical")]
+        assert bad == [], bad
+        actx.close()
+
