@@ -31,7 +31,7 @@
 | `pipeline/` | Python 3.12 資料管線，只用標準函式庫。`config.py` 集中隱私規則、資料說明與勘誤；`privacy.py` 執行抑制；`build.py` 組出網站資料。 |
 | `data/` | 每期整理後的期別檔（`YYYY-MM.json`），由排程工作流程抓取後以 PR 加入。 |
 | `tests/` | pytest 單元測試；`tests/e2e/` 為 Playwright 端對端、axe 可及性與 Lighthouse 門檻。 |
-| `tools/` | `check_sri.py`（比對 CDN 檔案的 SRI）、`simplify_boundaries.sh`（重新產生邊界）、`build_hillshade.py`（重新產生山影底圖）。 |
+| `tools/` | `check_sri.py`（比對 CDN 檔案的 SRI）、`simplify_boundaries.sh`（重新產生邊界）、`build_hillshade.py`（重新產生山影底圖）、`build_currents.py`（重新產生海流底圖資料）。 |
 | `docs/` | 系統分析、資料接入紀錄、長期方向、歷史篇規範（見下方〈文件〉）。 |
 | `.github/workflows/` | `test.yml`（CI）、`pages.yml`（部署）、`fetch-*.yml`（定期抓資料並開 PR：遷徙、人口、居留每月 15 日，信令每季）、`probe-*.yml`（手動探測官方 API）、`notify-failure.yml`（排程失敗開 issue）。 |
 
@@ -79,7 +79,7 @@ python -m http.server -d site 8000   # 開 http://127.0.0.1:8000/
 - 效能：Lighthouse 三次中位數門檻為效能 85、可及性 95、最佳做法 90（最近一次效能約 98）。首次載入只讀 `flows.json`，大資料放到下鑽時才載入；`flows.json` 目前約 57 KB，增加超過 10 KB 要在 PR 說明理由。
 - 可及性：縣市與鄉鎮可用鍵盤操作（Tab 由北到南、Enter 選取、Esc 返回），按鈕有 `aria-pressed`，顏色不是唯一的資訊來源。
 - 手機版（≤900px）版面要維持：控制項在上、地圖、詳細資料在下；改版面後在 390px 寬檢查。
-- 網址 hash 記錄畫面狀態（`#mode=…&y=…&c=…&town=1&t=…&k=…&w=…&v=…&h=1&lang=en`），新增狀態時要能來回還原，舊網址仍可開啟。
+- 網址 hash 記錄畫面狀態（`#mode=…&y=…&c=…&town=1&t=…&k=…&w=…&v=…&h=1&sea=1&sm=…&lang=en`），新增狀態時要能來回還原，舊網址仍可開啟。
 
 ### 用詞
 

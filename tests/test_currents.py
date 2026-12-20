@@ -187,6 +187,19 @@ def test_currents_json_structure_and_size():
     assert OUT.stat().st_size < 120 * 1024
 
 
+def test_currents_cover_the_expanded_map_view():
+    """前端開啟海流時的地圖範圍（app.js 的 SEA_VIEW）必須落在資料範圍內。"""
+    g = load_out()["grid"]
+    west, north = g["lon0"] - 0.125, g["lat0"] + 0.125
+    east, south = west + g["nx"] * 0.25, north - g["ny"] * 0.25
+    app = (ROOT / "site" / "app.js").read_text(encoding="utf-8")
+    import re
+    m = re.search(r"SEA_VIEW=\[([\d.]+),([\d.]+),([\d.]+),([\d.]+)\]", app)
+    assert m, "app.js 找不到 SEA_VIEW"
+    vw, vs, ve, vn = map(float, m.groups())
+    assert west <= vw < ve <= east and south <= vs < vn <= north
+
+
 def test_kuroshio_flows_north_off_east_taiwan():
     """合理性：全年平均最快的流在臺灣東方外海，且往北（黑潮）。"""
     d = load_out()
