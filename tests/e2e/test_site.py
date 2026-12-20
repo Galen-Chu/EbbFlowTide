@@ -678,4 +678,160 @@ def test_hillshade_lazy_load_toggle_and_roundtrip(browser, base_url):
     pg2.close()
 
 
+# ---- 海流（氣候平均表層流）----
+
+SEA_PAINTED = """()=>{const c=document.getElementById('sea');if(c.hidden||!c.width)return 0;
+  const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;
+  for(let i=3;i<d.length;i+=4)if(d[i]>0)n++;return n}"""
+SEA_DIGEST = """()=>{const c=document.getElementById('sea'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+  let h=0;for(let i=3;i<d.length;i+=16)h=(h*31+d[i])|0;return h}"""
+COUNTY_WIDTH = """id=>{const p=[...document.querySelectorAll('path.county')].find(p=>p.__data__&&p.__data__.id===id);
+  return p.getBoundingClientRect().width}"""
+
+
+def open_sea_page(browser, base_url, h="", urls=None, **kw):
+    pg = browser.new_page(viewport=kw.pop("viewport", {"width": 1280, "height": 900}), **kw)
+    pg.errors = []
+    pg.on("pageerror", lambda e: pg.errors.append(str(e)))
+    pg.on("console", lambda m: pg.errors.append(m.text) if m.type == "error" else None)
+    if urls is not None:
+        pg.on("request", lambda r: urls.append(r.url))
+    libs = os.environ.get("LOCAL_LIBS")
+    if libs:
+        pg.route("**/d3.min.js", lambda r: r.fulfill(path=f"{libs}/d3/dist/d3.min.js"))
+        pg.route("**/topojson.min.js", lambda r: r.fulfill(path=f"{libs}/topojson/dist/topojson.min.js"))
+        pg.route("**/fonts.googleapis.com/**", lambda r: r.fulfill(body="", content_type="text/css"))
+    pg.goto(base_url + h)
+    pg.wait_for_selector("path.county", state="attached")
+    return pg
+
+
+def test_sea_lazy_load_expand_animate_and_toggle(browser, base_url):
+    urls: list[str] = []
+    pg = open_sea_page(browser, base_url, urls=urls)
+    # 預設關閉：不抓 currents.json、畫布隱藏、月份選單隱藏
+    assert pg.get_attribute("#seaBtn", "aria-pressed") == "false"
+    assert not any(u.endswith("currents.json") for u in urls)
+    assert pg.is_hidden("#sea") and pg.is_hidden("#seaBox")
+    w0 = pg.evaluate(COUNTY_WIDTH, "B")
+
+    pg.click("#seaBtn")
+    pg.wait_for_function("document.getElementById('sea').dataset.anim==='live'")
+    pg.wait_for_function(f"({SEA_PAINTED})()>500")
+    assert any(u.endswith("currents.json") for u in urls)
+    assert pg.get_attribute("#seaBtn", "aria-pressed") == "true"
+    assert pg.is_visible("#seaBox")
+    assert "sea=1" in pg.evaluate("location.hash")
+    # 同一張地圖往外擴：陸地變小
+    w1 = pg.evaluate(COUNTY_WIDTH, "B")
+    assert w1 < w0 * 0.9, (w0, w1)
+    note = pg.inner_text("#seaNote")
+    assert "全年平均" in note and "黑潮" in note and "公分/秒" in note and "不是哪一年的實況" in note
+    # 動畫有在跑：隔一段時間畫面不同
+    d1 = pg.evaluate(SEA_DIGEST)
+    pg.wait_for_timeout(400)
+    assert pg.evaluate(SEA_DIGEST) != d1
+    # 流線不擋點擊
+    x, y = pg.evaluate("""()=>{const p=[...document.querySelectorAll('path.county')].find(p=>p.getAttribute('aria-label')==='臺中市');
+        const b=p.getBoundingClientRect();return[b.x+b.width/2,b.y+b.height/2]}""")
+    pg.mouse.click(x, y)
+    assert pg.inner_text("#selName") == "臺中市"
+
+    # 切換月份
+    pg.select_option("#seaMon", "7")
+    pg.wait_for_function("document.getElementById('sea').dataset.month==='7'")
+    assert "sm=7" in pg.evaluate("location.hash")
+    assert "7 月平均" in pg.inner_text("#seaNote")
+    pg.wait_for_function(f"({SEA_PAINTED})()>500")
+
+    # 鄉鎮下鑽時不顯示海流，返回後恢復
+    pg.click("#townBtn")
+    pg.wait_for_selector("path.town")
+    assert pg.is_hidden("#sea")
+    assert "鄉鎮" in pg.inner_text("#seaNote")
+    pg.click("#townBack")
+    pg.wait_for_function("!document.getElementById('sea').hidden")
+
+    # 英文介面
+    pg.click("#langBtn")
+    assert pg.inner_text("#seaBtn") == "Surface currents"
+    assert "Kuroshio" in pg.inner_text("#seaNote") and "Jul mean" in pg.inner_text("#seaNote")
+    assert pg.eval_on_selector("#seaMon", "s=>s.options[7].textContent") == "Jul"
+
+    # 關閉：畫布隱藏、網址清掉、地圖回到原本範圍
+    pg.click("#seaBtn")
+    assert pg.is_hidden("#sea") and pg.is_hidden("#seaBox")
+    assert "sea=" not in pg.evaluate("location.hash") and "sm=" not in pg.evaluate("location.hash")
+    assert abs(pg.evaluate(COUNTY_WIDTH, "B") - w0) < 1
+    assert pg.errors == []
+    pg.close()
+
+
+def test_sea_url_roundtrip_reduced_motion_and_month_play(browser, base_url):
+    pg = open_sea_page(browser, base_url, "#mode=tide&sea=1&sm=2", reduced_motion="reduce")
+    # 減少動態效果：改畫靜態流線
+    pg.wait_for_function("document.getElementById('sea').dataset.anim==='static'")
+    assert pg.evaluate(SEA_PAINTED) > 200
+    d1 = pg.evaluate(SEA_DIGEST)
+    pg.wait_for_timeout(300)
+    assert pg.evaluate(SEA_DIGEST) == d1
+    assert pg.get_attribute("#seaBtn", "aria-pressed") == "true"
+    assert pg.eval_on_selector("#seaMon", "s=>s.value") == "2"
+    assert pg.get_attribute("#t-tide", "aria-selected") == "true"
+    h = pg.evaluate("location.hash")
+    assert "sea=1" in h and "sm=2" in h and "mode=tide" in h
+
+    # 逐月播放：往下一個月，按鈕狀態與文字跟著變，再按一次停止
+    pg.click("#seaPlay")
+    assert pg.get_attribute("#seaPlay", "aria-pressed") == "true"
+    assert pg.inner_text("#seaPlay") == "暫停"
+    pg.wait_for_function("document.getElementById('sea').dataset.month==='3'")
+    pg.click("#seaPlay")
+    assert pg.get_attribute("#seaPlay", "aria-pressed") == "false"
+    assert pg.inner_text("#seaPlay") == "逐月播放"
+    m = pg.eval_on_selector("#seaMon", "s=>s.value")
+    pg.wait_for_timeout(2000)
+    assert pg.eval_on_selector("#seaMon", "s=>s.value") == m
+    # 無效的月份參數回到全年
+    pg.evaluate("location.hash='#mode=migration&sea=1&sm=13'")
+    pg.wait_for_function("document.getElementById('sea').dataset.month==='0'")
+    assert pg.errors == []
+    pg.close()
+
+
+def test_sea_mobile_layout(browser, base_url):
+    pg = open_sea_page(browser, base_url, "#sea=1", viewport={"width": 390, "height": 844})
+    pg.wait_for_function(f"({SEA_PAINTED})()>200")
+    assert pg.is_visible("#seaMon") and pg.is_visible("#seaPlay")
+    assert pg.evaluate("document.documentElement.scrollWidth") <= 390
+    # 手機版：控制項在地圖上方
+    ctrl = pg.eval_on_selector("#ctrlPanel", "e=>e.getBoundingClientRect().top")
+    fig = pg.eval_on_selector("#fig", "e=>e.getBoundingClientRect().top")
+    assert ctrl < fig
+    assert pg.errors == []
+    pg.close()
+
+
+def test_sea_accessibility(browser, base_url):
+    axe = os.environ.get("AXE_PATH")
+    if not axe:
+        pytest.skip("未設定 AXE_PATH")
+    ctx = browser.new_context(bypass_csp=True)
+    libs = os.environ.get("LOCAL_LIBS")
+    for h in ("#sea=1&sm=8", "#sea=1&lang=en"):
+        page = ctx.new_page()
+        if libs:
+            page.route("**/d3.min.js", lambda r: r.fulfill(path=f"{libs}/d3/dist/d3.min.js"))
+            page.route("**/topojson.min.js", lambda r: r.fulfill(path=f"{libs}/topojson/dist/topojson.min.js"))
+            page.route("**/fonts.googleapis.com/**", lambda r: r.fulfill(body="", content_type="text/css"))
+        page.goto(base_url + h)
+        page.wait_for_function("document.getElementById('sea').dataset.anim")
+        page.add_script_tag(path=axe)
+        res = page.evaluate("async()=>await axe.run(document,{resultTypes:['violations']})")
+        bad = [(v["id"], v["impact"], len(v["nodes"])) for v in res["violations"]
+               if v["impact"] in ("serious", "critical")]
+        assert bad == [], (h, bad)
+    ctx.close()
+
+
 
