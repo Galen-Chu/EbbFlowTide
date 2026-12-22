@@ -84,7 +84,7 @@ def test_committed_site_data_matches_a_fresh_build(tmp_path):
     for d in ("pipeline", "data", "site"):
         shutil.copytree(ROOT / d, tmp_path / d, ignore=shutil.ignore_patterns("__pycache__", "raw"))
     r = subprocess.run([sys.executable, "build.py", "--demo"], cwd=tmp_path / "pipeline",
-                       capture_output=True, text=True, timeout=300)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
     for name in ("flows.json", "towns-data.json"):
         committed, fresh = (json.loads(p.read_text(encoding="utf-8"))

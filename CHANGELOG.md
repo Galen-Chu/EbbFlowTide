@@ -26,6 +26,7 @@
 ### 修正
 - 語言切換鈕的無障礙名稱包含可見文字「EN／中文」（WCAG 2.5.3）。
 - CI 的 axe-core 由 4.10.2 升到 4.14.1，可檢查到上述這類規則。
+- `pipeline/build.py` 在 Windows 上寫 `flows.json`、`towns-data.json` 時崩潰並留下空檔：寫檔沒有指定編碼，Windows 預設 cp1252／cp950 無法寫中文。`build.py`、`fetch.py` 寫檔改為 UTF-8，`build.py` 的中文摘要改用 UTF-8 輸出，資料檢查測試以 UTF-8 讀子程序輸出。新增 `tests/test_file_encoding.py`，檢查 `pipeline/`、`tools/` 的文字讀寫都有指定編碼。輸出內容與 Linux 相同（只差建置日期）。
 
 ### 已知限制
 - 2022 年 3 月的出生、死亡在戶政司三個開放資料集都查無資料，2022 年不拆組成並在網站加註。

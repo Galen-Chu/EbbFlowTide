@@ -105,6 +105,7 @@ python -m http.server -d site 8000   # 開 http://127.0.0.1:8000/
 - 縣市用一個字母代碼（`A` 臺北市…），鄉鎮用 8 碼 TOWNCODE。2020 年 3 月前高雄的拆分代碼由 `codes.TOWN_MERGE` 併回。
 - 戶政司 API（`ris_api.py`）在 113 年 8 月那期改用中文欄名，對照在 `ris_fields.py`；新資料集要先用 `probe-ris.yml` 實測欄位。
 - 出生、死亡：2020 年 8 月前 ODRP010，之後 ODRP060，寫入同一份 `data/vital/`。
+- 文字檔讀寫一律寫 `encoding="utf-8"`（`tests/test_file_encoding.py` 檢查）；沒寫時 Windows 會用 cp1252／cp950，寫中文到一半崩潰並留下空檔。
 - 內政部統計查詢網（`moi_stat.py`）偶爾維護、回 HTML，程式會重試並回報頁面文字。
 
 ## 目前可接手的工作

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -65,8 +66,9 @@ def main() -> None:
     migration["townYears"] = sorted(int(y) for y in towns["migration"])
     data["tide"]["hasTowns"] = bool(towns["tide"])
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
-    TOWNS_OUT.write_text(json.dumps(towns, ensure_ascii=False, separators=(",", ":")))
+    # 一律 UTF-8：沒指定時 Windows 用 cp1252／cp950，遇到中文會在寫到一半時崩潰並留下空檔
+    OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    TOWNS_OUT.write_text(json.dumps(towns, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"wrote {TOWNS_OUT} ({TOWNS_OUT.stat().st_size / 1024:.0f} KB)")
     supp = sum(v is None for m in migration["od"].values() for row in m.values() for v in row.values())
     print(f"wrote {OUT} ({OUT.stat().st_size / 1024:.0f} KB)")
@@ -76,4 +78,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    # 摘要含中文；Windows 主控台或管線預設不是 UTF-8 時，print 會丟 UnicodeEncodeError
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     main()
