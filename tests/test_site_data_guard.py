@@ -2,10 +2,10 @@
 
 1. 隱私：縣市、鄉鎮層級的人數不得出現 0–9（應已抑制為 null）。
 2. 同步：committed 的 site/data 與從 data/ 重新建置的結果一致（忽略建置日期）。
-3. 大小：各檔案不超過 devkit/budgets.json 的預算。
+3. 大小：各檔案不超過 tests/budgets.json 的預算。
 
 失敗時請修正管線或重新建置，不要改這個測試或放寬預算來讓它通過；
-確實需要調整預算時，在 PR 說明理由（見 devkit/README.md）。
+確實需要調整預算時，在 PR 說明理由與 Lighthouse 結果。
 """
 import gzip
 import json
@@ -96,7 +96,7 @@ def test_committed_site_data_matches_a_fresh_build(tmp_path):
             "`cd pipeline && python build.py --demo` 並提交 site/data/；不要手改 site/data/")
 
 
-BUDGETS = json.loads((ROOT / "devkit" / "budgets.json").read_text(encoding="utf-8"))
+BUDGETS = json.loads((ROOT / "tests" / "budgets.json").read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("path,limit", sorted(BUDGETS["files"].items()))

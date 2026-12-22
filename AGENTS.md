@@ -2,8 +2,6 @@
 
 給在這個 repo 工作的 AI 代理（Antigravity、Claude、Codex 等）與新協作者。動手前請讀完；這裡的規則優先於你的預設習慣。
 
-**工具與步驟在 [devkit/](devkit/README.md)**：`devkit/setup.sh` 裝好與 CI 相同的工具，`devkit/check.sh` 在本機跑 CI 會跑的檢查，`devkit/playbooks/` 是常見工作的步驟。
-
 ## 專案是什麼
 
 **Ebb & Flow（島流）**：用官方開放資料呈現台灣人口流動的互動地圖。網站：https://galen-chu.github.io/EbbFlowTide/
@@ -32,15 +30,12 @@
 | `site/data/` | 網站讀的資料：`flows.json`（首次載入）、`towns-data.json`（下鑽時才載入）、`counties.json`、`towns.json`（mapshaper 簡化後的邊界）。由 `pipeline/build.py` 產生。 |
 | `pipeline/` | Python 3.12 資料管線，只用標準函式庫。`config.py` 集中隱私規則、資料說明與勘誤；`privacy.py` 執行抑制；`build.py` 組出網站資料。 |
 | `data/` | 每期整理後的期別檔（`YYYY-MM.json`），由排程工作流程抓取後以 PR 加入。 |
-| `tests/` | pytest 單元測試；`tests/e2e/` 為 Playwright 端對端、axe 可及性與 Lighthouse 門檻。 |
+| `tests/` | pytest 單元測試；`test_site_data_guard.py` 檢查已發布資料（未抑制人數、與重建一致、檔案大小，預算在 `budgets.json`）；`tests/e2e/` 為 Playwright 端對端、axe 可及性與 Lighthouse 門檻。 |
 | `tools/` | `check_sri.py`（比對 CDN 檔案的 SRI）、`simplify_boundaries.sh`（重新產生邊界）、`build_hillshade.py`（重新產生山影底圖）、`build_currents.py`（重新產生海流底圖資料）。 |
 | `docs/` | 系統分析、資料接入紀錄、長期方向、歷史篇規範（見下方〈文件〉）。 |
-| `devkit/` | 開發工具包：安裝、本機檢查、截圖、檔案大小預算、playbooks。 |
 | `.github/workflows/` | `test.yml`（CI）、`pages.yml`（部署）、`fetch-*.yml`（定期抓資料並開 PR：遷徙、人口、居留每月 15 日，信令每季）、`probe-*.yml`（手動探測官方 API）、`notify-failure.yml`（排程失敗開 issue）。 |
 
 ## 常用指令
-
-建議直接用 dev kit：`devkit/setup.sh && source .devkit/env.sh && devkit/check.sh`。個別指令如下：
 
 ```bash
 # 單元測試（不需網路）
@@ -52,7 +47,8 @@ cd pipeline && python build.py --demo && cd ..
 # 端對端與可及性測試（需要 playwright + chromium）
 pip install pytest==8.3.4 playwright==1.49.1 && python -m playwright install chromium
 AXE_PATH=/path/to/axe.min.js pytest -q tests/e2e
-#   連不到 cdnjs 時，加 LOCAL_LIBS=<含 d3/、topojson/ 的 node_modules>，改由本機提供
+#   連不到 cdnjs 時，加 LOCAL_LIBS=<含 d3/、topojson/ 的 node_modules>，改由本機提供（npm 版與 cdnjs 逐位元組相同）
+#   SRI 離線比對：python tools/check_sri.py --local <同一個 node_modules>
 
 # 本機預覽
 python -m http.server -d site 8000   # 開 http://127.0.0.1:8000/
@@ -81,7 +77,7 @@ python -m http.server -d site 8000   # 開 http://127.0.0.1:8000/
 
 - 不引入框架、打包工具或新的 CDN 函式庫。必須新增時，要加 SRI（`integrity`），更新 CSP，並讓 `tools/check_sri.py` 通過。
 - CSP 在 `index.html` 的 meta：**不能有 inline script**，所有程式放在 `app.js`；不要加 `'unsafe-eval'`，也不要放寬 `connect-src`。
-- 效能：Lighthouse 三次中位數門檻為效能 85、可及性 95、最佳做法 90（最近一次效能約 98）。首次載入只讀 `flows.json`，大資料放到下鑽或開關打開時才載入；各檔案大小預算在 `devkit/budgets.json`，CI 強制，調高要在 PR 說明理由。
+- 效能：Lighthouse 三次中位數門檻為效能 85、可及性 95、最佳做法 90（最近一次效能約 98）。首次載入只讀 `flows.json`，大資料放到下鑽或開關打開時才載入；各檔案大小預算在 `tests/budgets.json`，CI 強制，調高要在 PR 說明理由。
 - 可及性：縣市與鄉鎮可用鍵盤操作（Tab 由北到南、Enter 選取、Esc 返回），按鈕有 `aria-pressed`，顏色不是唯一的資訊來源。
 - 手機版（≤900px）版面要維持：控制項在上、地圖、詳細資料在下；改版面後在 390px 寬檢查。
 - 網址 hash 記錄畫面狀態（`#mode=…&y=…&c=…&town=1&t=…&k=…&w=…&v=…&h=1&sea=1&sm=…&lang=en`），新增狀態時要能來回還原，舊網址仍可開啟。
@@ -99,8 +95,7 @@ python -m http.server -d site 8000   # 開 http://127.0.0.1:8000/
 3. 改了管線或資料結構後，重跑 `build.py --demo`，並把 `site/data/` 的變更一起提交。
 4. 更新 `CHANGELOG.md` 的 `[Unreleased]`；完成 README〈待辦〉的項目時打勾。
 5. PR 說明寫：做了什麼、怎麼驗證（數字與官方哪份資料比對）、檔案大小變化、已知限制。
-6. 開 PR 前 `devkit/check.sh` 全部 PASS；PR 依範本填寫。CI（pytest＋資料防線、e2e、SRI、Lighthouse）全綠才合併。
-7. 開工前用 issue 範本「代理工作認領」登記；審查別人的 PR 照 `devkit/playbooks/review-pr.md`。
+6. CI（pytest＋資料防線、e2e、SRI、Lighthouse）全綠才合併。資料防線失敗時修正管線或重新建置，不要改測試或放寬預算。
 
 ## 管線慣例
 
