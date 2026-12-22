@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### 開發工具包（devkit）
+- `devkit/setup.sh`：一次裝好與 CI 相同版本的工具（pytest、Playwright、Chromium、d3、topojson、axe-core，選用 Lighthouse）；不會換掉已能用的 Playwright。
+- `devkit/check.sh`：本機跑 CI 會跑的檢查並印摘要，另檢查提交衛生（原始檔、`data/` 手改、CHANGELOG、inline script）。
+- `devkit/shot.py`：中英 × 1280／390 截圖並回報主控台錯誤。
+- `devkit/playbooks/`：接戶政司資料集、新增網站檢視、新增地理圖層、審查 PR、已知陷阱。
+- 新的 CI 資料防線 `tests/test_site_data_guard.py`：已發布資料不得有 0–9 的縣市／鄉鎮人數；committed 的 `site/data` 必須與重新建置一致；檔案大小不得超過 `devkit/budgets.json`。
+- `tools/check_sri.py --local`：連不到 CDN 時改比對 npm 副本（與 cdnjs 逐位元組相同）。
+- PR 範本與 issue 範本「代理工作認領」。
+
 ### 新增
 - 國內遷徙新增「縣市顏色：自然增加」：以每千人出生－死亡著色，並列出自然增加率排名與每月全國出生數。
 - 縣市與鄉鎮市區的「人口增減組成」：自然增加（出生－死亡）＋社會增加（遷入－遷出）＝合計，兩種著色都會顯示。

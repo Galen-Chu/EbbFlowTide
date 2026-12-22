@@ -4,3 +4,4 @@ __pycache__/
 pipeline/raw/
 .DS_Store
 .pytest_cache/
+.devkit/

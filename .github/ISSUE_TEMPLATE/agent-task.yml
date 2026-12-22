@@ -1,0 +1,44 @@
+name: 代理工作認領
+description: 開工前登記要做的工作，避免多個代理改到同一個檔案
+title: "[認領] "
+labels: ["agent-task"]
+body:
+  - type: input
+    id: task
+    attributes:
+      label: 要做的工作
+      description: README〈待辦〉或 AGENTS.md〈目前可接手的工作〉中的哪一項
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: 由誰做
+      placeholder: 例如 Antigravity、Claude、人工
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: 預計會改的檔案
+      description: 特別標出 site/app.js、site/index.html（最容易衝突）
+      placeholder: |
+        - tools/build_xxx.py（新增）
+        - site/app.js（新增開關與繪圖）
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: 資料來源與授權
+      description: 資料集網址、授權條款；沒有新資料就寫「無」
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: 開工前確認
+      options:
+        - label: 已讀 AGENTS.md 與 devkit/README.md，以及相關的 docs/ 文件
+          required: true
+        - label: 不會放寬隱私規則；需要更細的資料時先在這裡討論
+          required: true
+        - label: 涉及歷史篇時，已讀 docs/history-indigenous.md
