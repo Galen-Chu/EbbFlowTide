@@ -93,15 +93,14 @@ tools/check_sri.py   比對 CDN 程式與頁面上的 integrity（CI 執行）
 ## 本機開發
 
 ```bash
-pip install pytest
-python -m pytest -q                  # 跑全部測試
+devkit/setup.sh && source .devkit/env.sh   # 一次裝好與 CI 相同的工具
+devkit/check.sh                            # 跑 CI 會跑的檢查（單元測試、資料防線、SRI、e2e、可及性）
 
-cd pipeline
-python build.py --demo               # 建置 flows.json（遷徙用 data/od 真實資料，其餘圖層用示意資料）
-cd ../site && python -m http.server  # 開 http://localhost:8000
+cd pipeline && python build.py --demo      # 從 data/ 建置 site/data/
+cd ../site && python -m http.server        # 開 http://localhost:8000
 ```
 
-`--demo` 目前必填，代表「尚未接上真實資料的圖層使用示意資料」。
+`--demo` 目前必填，代表「尚未接上真實資料的圖層使用示意資料」；三個圖層都已是真實資料。AI 代理與協作者請先讀 [AGENTS.md](AGENTS.md) 與 [devkit/](devkit/README.md)。
 
 ## 資料與隱私
 

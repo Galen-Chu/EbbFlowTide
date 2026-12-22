@@ -1,0 +1,18 @@
+{
+  "_說明": "網站檔案大小預算（bytes），由 tests/test_site_data_guard.py 在 CI 強制。調高預算必須在 PR 說明理由與 Lighthouse 結果。",
+  "first_load_gzip": {
+    "files": ["site/index.html", "site/app.js", "site/data/flows.json", "site/data/counties.json"],
+    "max_bytes": 92160,
+    "why": "首次載入（HTML、程式、主要資料、縣市邊界）gzip 後 90 KB；2026-12-22 約 68 KB"
+  },
+  "files": {
+    "site/index.html": {"max_bytes": 24576, "why": "24 KB；版面與 CSS"},
+    "site/app.js": {"max_bytes": 81920, "why": "80 KB；全部前端程式（含英文字串）"},
+    "site/data/flows.json": {"max_bytes": 69632, "why": "68 KB；首次載入。AGENTS.md：比 57 KB 多 10 KB 以上要說明"},
+    "site/data/counties.json": {"max_bytes": 51200, "why": "50 KB；首次載入的縣市邊界（mapshaper 25%）"},
+    "site/data/towns.json": {"max_bytes": 307200, "why": "300 KB；下鑽時才載入（mapshaper 40%）"},
+    "site/data/towns-data.json": {"max_bytes": 225280, "why": "220 KB；下鑽時才載入"},
+    "site/data/currents.json": {"max_bytes": 122880, "why": "120 KB；開啟海流時才載入（docs/geo-roadmap.md A2 規格）"},
+    "site/data/hillshade.webp": {"max_bytes": 102400, "why": "100 KB；開啟山影時才載入"}
+  }
+}
