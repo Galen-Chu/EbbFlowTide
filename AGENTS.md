@@ -2,6 +2,8 @@
 
 給在這個 repo 工作的 AI 代理（Antigravity、Claude、Codex 等）與新協作者。動手前請讀完；這裡的規則優先於你的預設習慣。
 
+`CLAUDE.md` 只 import 本檔；規則一律改在本檔。
+
 ## 專案是什麼
 
 **Ebb & Flow（島流）**：用官方開放資料呈現台灣人口流動的互動地圖。網站：https://galen-chu.github.io/EbbFlowTide/

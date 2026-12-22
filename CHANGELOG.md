@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+### 代理指示
+- 新增 `CLAUDE.md`，只以 `@AGENTS.md` import 專案規則；舊版 Claude Code 與自訂 `CLAUDE.local.md` 時也能讀到規則。
+
 ### 資料防線
 - 新的 CI 測試 `tests/test_site_data_guard.py`：已發布資料不得有 0–9 的縣市／鄉鎮人數；committed 的 `site/data` 必須與重新建置一致；檔案大小不得超過 `tests/budgets.json`。
 - `tools/check_sri.py --local`：連不到 CDN 時改比對 npm 副本（與 cdnjs 逐位元組相同）。
