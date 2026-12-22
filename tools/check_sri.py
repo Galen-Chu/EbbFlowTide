@@ -1,7 +1,7 @@
 """檢查 site/index.html 裡外部 <script> 的 integrity 是否與 CDN 上的實際檔案一致。
 
     python tools/check_sri.py                     # 需要能連到 CDN（CI 上執行）
-    python tools/check_sri.py --local DIR         # 連不到 CDN 時改比對 npm 套件（devkit/setup.sh 安裝在 .devkit/libs）
+    python tools/check_sri.py --local DIR         # 連不到 CDN 時改比對 npm 套件（DIR 內含 d3/、topojson/）
 
 cdnjs 的 d3 7.9.0、topojson 3.0.2 與 npm 套件 dist/ 內的檔案逐位元組相同，所以離線時比對 npm 副本也能抓到 integrity 寫錯；
 但只有 CI 的線上比對能確認 CDN 本身沒被換掉。
@@ -31,10 +31,10 @@ def fetch(url: str, local: Path | None) -> tuple[bytes, str]:
     except (URLError, OSError) as e:
         m = CDNJS.search(url)
         if local is None or not m:
-            raise SystemExit(f"連不到 {url}（{e}）。離線時可加 --local .devkit/libs 改比對 npm 副本。")
+            raise SystemExit(f"連不到 {url}（{e}）。離線時可加 --local <含 d3/、topojson/ 的 node_modules> 改比對 npm 副本。")
         f = local / m.group(1) / "dist" / m.group(2)
         if not f.exists():
-            raise SystemExit(f"連不到 CDN，且沒有本機副本 {f}；請先執行 devkit/setup.sh")
+            raise SystemExit(f"連不到 CDN，且沒有本機副本 {f}；請先 npm install d3@7.9.0 topojson@3.0.2")
         return f.read_bytes(), f"本機 npm 副本 {f}（CDN 連不到，CI 會再線上比對）"
 
 
