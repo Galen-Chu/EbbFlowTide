@@ -47,7 +47,7 @@ def fetch_inout(yyymm: str) -> Path:
         page += 1
         time.sleep(0.5)  # 對政府伺服器客氣一點
     out = RAW / f"inout_{yyymm}.json"
-    out.write_text(json.dumps(rows, ensure_ascii=False))
+    out.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
     print(f"saved {len(rows)} rows -> {out}")
     return out
 
